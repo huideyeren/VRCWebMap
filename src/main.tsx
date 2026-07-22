@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { toggleFormPanel, type FormPanel } from "./collapsible-panels";
 import { createSpotIcon, getCurrentPosition } from "./map-ui";
-import { GsiSeamlessPhotoUrl, JapanMapBounds, MapZoomOptions } from "./map-controls";
+import { GsiSeamlessPhotoUrl, MapZoomOptions } from "./map-controls";
 import { getSpotCategoryKey, groupSpotsByArea } from "./spot-regions";
 import { getConfirmations, getDefaultSelectedSourceIndexes } from "./kml-transfer";
 
@@ -60,8 +60,7 @@ function App() {
 
         const map = L.map(mapElementRef.current, {
             zoomControl: false,
-            ...MapZoomOptions,
-            maxBounds: L.latLngBounds(JapanMapBounds.southWest, JapanMapBounds.northEast)
+            ...MapZoomOptions
         }).setView(TokyoStation, 6);
 
         const baseLayers = {
@@ -69,7 +68,7 @@ function App() {
                 maxZoom: 19,
                 attribution: "&copy; OpenStreetMap contributors"
             }),
-            "航空写真": L.tileLayer(GsiSeamlessPhotoUrl, {
+            "航空写真（日本周辺のみ）": L.tileLayer(GsiSeamlessPhotoUrl, {
                 maxZoom: 18,
                 attribution: "地理院タイル"
             })
