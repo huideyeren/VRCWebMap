@@ -614,6 +614,7 @@ export function KmlTransferPanel({ areas, spots, currentUser, onImported, onMess
     const [isExporting, setIsExporting] = useState(false);
 
     const candidateCount = preview?.items?.length ?? 0;
+    const areAllSpotExportsSelected = spots.length > 0 && spots.every((spot) => selectedSpotIds.has(spot.id));
 
     async function buildPayload() {
         if (!file) {
@@ -701,6 +702,14 @@ export function KmlTransferPanel({ areas, spots, currentUser, onImported, onMess
         });
     }
 
+    function selectAllSpotExports() {
+        setSelectedSpotIds(new Set(spots.map(spot => spot.id)));
+    }
+
+    function clearSpotExportSelection() {
+        setSelectedSpotIds(new Set());
+    }
+
     async function exportSelected() {
         if (selectedSpotIds.size === 0) {
             onMessage("出力するSpotを選択してください。");
@@ -741,6 +750,8 @@ export function KmlTransferPanel({ areas, spots, currentUser, onImported, onMess
                 )
             )),
             React.createElement("div", { className: "actions" },
+                React.createElement("button", { type: "button", className: "secondary", disabled: isExporting || areAllSpotExportsSelected, onClick: selectAllSpotExports }, "全選択"),
+                React.createElement("button", { type: "button", className: "secondary", disabled: isExporting || selectedSpotIds.size === 0, onClick: clearSpotExportSelection }, "選択をクリア"),
                 React.createElement("button", { type: "button", disabled: isExporting || selectedSpotIds.size === 0, onClick: exportSelected }, isExporting ? "出力中..." : `選択した ${selectedSpotIds.size} 件を出力`)
             )
         ),
