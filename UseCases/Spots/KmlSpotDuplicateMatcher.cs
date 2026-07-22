@@ -14,6 +14,8 @@ public static class KmlSpotDuplicateMatcher
     public const double NearDuplicateDistanceMeters = 50.0;
 
     private const double EarthRadiusMeters = 6_371_008.8;
+    // Coordinates synthesized at the exact boundary can differ by a few floating-point units.
+    private const double DistanceComparisonToleranceMeters = 0.000001;
 
     /// <summary>
     /// 指定候補から 50m 以内にある既存 Spot を近い順に取得します。
@@ -32,7 +34,7 @@ public static class KmlSpotDuplicateMatcher
                     candidate.Longitude,
                     spot.Latitude,
                     spot.Longitude)))
-            .Where(spot => spot.DistanceMeters <= NearDuplicateDistanceMeters)
+            .Where(spot => spot.DistanceMeters <= NearDuplicateDistanceMeters + DistanceComparisonToleranceMeters)
             .OrderBy(spot => spot.DistanceMeters)
             .ThenBy(spot => spot.Id)
             .ToArray();

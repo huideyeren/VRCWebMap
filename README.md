@@ -168,9 +168,10 @@ inside VRC Web Map.
 
 ### KML Export Setting
 
-KML export includes a direct link back to each source Spot. Set the externally
-reachable base URL (including any reverse-proxy path prefix) before enabling
-the feature in production:
+KML export includes a direct link back to each source Spot. The map screen
+uses the hostname of the browser that started the export. For non-browser API
+clients, set the externally reachable fallback base URL (including any
+reverse-proxy path prefix):
 
 ```text
 App__PublicBaseUrl=https://maps.example.com

@@ -710,7 +710,10 @@ export function KmlTransferPanel({ areas, spots, currentUser, onImported, onMess
         setIsExporting(true);
         onMessage("");
         try {
-            const result = await exportKmlSpots({ spotIds: [...selectedSpotIds] });
+            const result = await exportKmlSpots({
+                spotIds: [...selectedSpotIds],
+                publicBaseUrl: window.location.origin
+            });
             downloadText(result.content, result.fileName, "application/vnd.google-earth.kml+xml");
             onMessage(`${selectedSpotIds.size} 件の Spot をKMLとして出力しました。`);
         } catch (error) {
