@@ -372,8 +372,10 @@ label {
 .map-legend {
     position: absolute;
     z-index: 500;
-    top: 16px;
-    right: 16px;
+    top: auto;
+    right: auto;
+    bottom: 18px;
+    left: 16px;
     display: grid;
     gap: 6px;
     border: 1px solid var(--line);
@@ -1559,12 +1561,6 @@ body[data-app="portal"] {
         min-height: 560px;
     }
 
-    /* 右上のレイヤー・縮尺操作と凡例が狭い画面で重ならないよう、凡例は現在地操作の上へ退避する。 */
-    .map-legend {
-        top: auto;
-        right: 16px;
-        bottom: 76px;
-    }
 }
 
 @media (max-width: 560px) {
@@ -1641,8 +1637,9 @@ body[data-app="portal"] {
 
     .map-legend {
         top: auto;
-        right: 10px;
-        bottom: 66px;
+        right: auto;
+        bottom: 12px;
+        left: 10px;
     }
 
     .map-location-button {
