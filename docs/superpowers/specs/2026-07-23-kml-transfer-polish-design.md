@@ -1,44 +1,50 @@
-# KML transfer polish design
+# KML移行・出力の操作性改善 設計
 
-## Goal
+## 目的
 
-Make KML transfer safer to operate, preserve the map's marker meaning in exported KML, and retain the source filename on imported Spots.
+KMLの出力対象を安全に操作できるようにし、地図ピンの意味をKMLにも引き継ぎ、取込元ファイル名をSpotの概要へ残します。
 
-## Export selection
+## 出力対象の選択
 
-The KML export panel adds a `選択をクリア` button next to the export action. The button replaces the selected Spot ID set with an empty set. It is disabled when there is no selection or while an export is running. The export action remains disabled until at least one Spot is selected.
+KML出力パネルに、出力ボタンと並んで `全選択` と `選択をクリア` を置きます。
 
-## Exported marker colors and legend
+- `全選択` は現在一覧に表示しているSpotをすべて選択します。
+- `選択をクリア` はすべての選択を解除します。
+- 出力中は両方を操作できません。
+- 全件選択済みなら `全選択`、未選択なら `選択をクリア` を無効にします。
+- 出力ボタンは従来どおり1件以上を選択した場合だけ有効です。
 
-`ExportKmlSpotsUseCase` writes three document-scoped KML styles and gives each Placemark the matching `styleUrl`.
+## 出力するピン色と凡例
 
-| Map meaning | Existing map color | KML style |
+`ExportKmlSpotsUseCase` がKML Documentの直下にスタイルを定義し、各Placemarkに対応する `styleUrl` を付けます。
+
+| 地図での意味 | 地図の色 | KMLスタイル |
 | --- | --- | --- |
-| Normal Spot | `#2d82bd` | `spot-default` |
-| Has place information | `#df842b` | `spot-place` |
-| Has a VRChat world | `#7650b8` | `spot-world` |
+| 通常Spot | `#2d82bd` | `spot-default` |
+| 施設情報あり | `#df842b` | `spot-place` |
+| VRChatワールドあり | `#7650b8` | `spot-world` |
 
-The existing map priority remains unchanged: a Spot with both place information and a VRChat world is exported as `spot-world`. KML colors use the required `aabbggrr` encoding. The KML Document description also contains a Japanese legend so clients that do not render custom icon colors still show the meaning.
+施設情報とVRChatワールドの両方を持つSpotは、現在の地図と同じく紫の `spot-world` を優先します。KMLでは `aabbggrr` 形式の色を使います。また、色付きアイコンを表示できないクライアントでも意味を読めるよう、Documentの説明にも日本語の凡例を入れます。
 
-The export use case receives the marker classification in its request. The web client derives the class from the same `hasVRChatWorld` / `hasPlaceInfo` fields used by the map icon.
+スタイルはクライアントが申告するのではなく、UseCaseが永続化済みの施設情報・VRChatワールドとの関連から判定します。これによりWeb画面以外からKML APIを利用しても同じ結果になります。
 
-## Import provenance
+## 取込元KMLの記録
 
-The KML parser derives a source label using `Path.GetFileNameWithoutExtension(request.FileName)`. Each imported Spot description appends a separate Markdown-compatible line:
+KML parserは `Path.GetFileNameWithoutExtension(request.FileName)` で拡張子を除いたファイル名を作り、取り込むSpot候補の概要末尾へ次の行を追記します。
 
 ```text
-出典KML: <source label>
+出典KML: <ファイル名>
 ```
 
-The incoming Placemark description is preserved. If it is missing, the existing fallback description is used before appending provenance. Preview and duplicate matching use the same enriched description that will be saved.
+Placemarkに元からある概要は保持します。概要が無い場合は既存の仮概要を作った後に出典を追記します。Preview、重複チェック、保存されるSpotは、同じ追記済み概要を利用します。
 
-## Validation and tests
+## 検証方針
 
-- Frontend test: clearing selection is represented by an empty set and export sends each selected Spot's marker class.
-- Export use-case test: KML contains the three styles, the document legend, and correct style selection with the world-priority rule.
-- Import use-case test: `.kml` and `.kmz` filename extensions are removed and the source line is appended without replacing the original description.
-- Run backend tests, frontend tests, typecheck, and production build before publishing a new beta image.
+- フロントエンド: 全選択が表示中のSpot IDを使うこと、クリアが空集合に戻すこと、選択したIDをそのまま出力することを確認します。
+- KML出力UseCase: 3種類のスタイル、Document凡例、紫優先のスタイル選択を確認します。
+- KML取込UseCase: `.kml` と `.kmz` の拡張子が除かれ、元概要を失わず出典が追記されることを確認します。
+- Docker Hubへ公開する前に、バックエンドテスト、フロントエンドテスト、型検査、本番ビルドを実行します。
 
-## Scope
+## 対象外
 
-No automatic import to OpenStreetMap is added. Existing source URL, registrant, and near-duplicate confirmation behavior remains unchanged.
+OpenStreetMapへの自動投稿は追加しません。既存の出典URL、登録者、50m以内の重複確認の動作も変えません。
