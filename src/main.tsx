@@ -721,8 +721,9 @@ export function KmlTransferPanel({ areas, spots, currentUser, onImported, onMess
         }
     }
 
-    return React.createElement("section", { className: "admin-card kml-import-panel" },
-        React.createElement("h3", null, "KMLで移行・出力"),
+    return React.createElement("details", { className: "admin-card kml-import-panel kml-transfer-panel" },
+        React.createElement("summary", null, "KMLで移行・出力"),
+        React.createElement("div", { className: "kml-transfer-content" },
         React.createElement("p", { className: "meta" }, "Google My Maps とuMapで使えるKML形式です。OSMへ自動投稿はせず、必要なら出力したKMLをuMapなどで利用します。"),
         React.createElement("section", { className: "kml-transfer-section" },
             React.createElement("h4", null, "選択してKMLを出力"),
@@ -798,6 +799,7 @@ export function KmlTransferPanel({ areas, spots, currentUser, onImported, onMess
                 )),
         ) : null
         ) : React.createElement("p", { className: "meta" }, currentUser ? "KMLの取り込みには、先にVRChat表示名を登録してください。" : "KMLの取り込みには、ログインしてVRChat表示名を登録してください。")
+        )
     );
 }
 
