@@ -75,7 +75,13 @@ internal static partial class KmlSpotImportParser
             return ParseResult.ValidationFailure(kmlBytesResult.ErrorMessage);
         }
 
-        return ParseKml(kmlBytesResult.KmlBytes, defaultAreaCode, kmlBytesResult.Warnings);
+        var sourceLabel = Path.GetFileNameWithoutExtension(fileName).Trim();
+        if (string.IsNullOrWhiteSpace(sourceLabel))
+        {
+            sourceLabel = Path.GetFileName(fileName).Trim();
+        }
+
+        return ParseKml(kmlBytesResult.KmlBytes, defaultAreaCode, sourceLabel, kmlBytesResult.Warnings);
     }
 
     private static ExtractedKml ExtractKmlFromKmz(byte[] fileBytes, List<string> warnings)
@@ -112,7 +118,7 @@ internal static partial class KmlSpotImportParser
         }
     }
 
-    private static ParseResult ParseKml(byte[] kmlBytes, int defaultAreaCode, List<string> warnings)
+    private static ParseResult ParseKml(byte[] kmlBytes, int defaultAreaCode, string sourceLabel, List<string> warnings)
     {
         XDocument document;
         try
@@ -175,6 +181,9 @@ internal static partial class KmlSpotImportParser
                 description = $"KML import: {name}";
                 candidateWarnings.Add("KML に description が無いため仮の説明を設定しました。");
             }
+
+            // Preview、重複確認、保存結果で同じ出典を表示するため、候補生成時に一度だけ追記します。
+            description = $"{description.Trim()}\n\n出典KML: {sourceLabel}";
 
             var validationError = SpotValidation.Validate(
                 registeredByUserId: "kml-preview-user",

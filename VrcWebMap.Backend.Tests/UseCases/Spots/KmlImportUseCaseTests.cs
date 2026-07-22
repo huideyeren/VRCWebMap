@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text;
 using Kawa.Abstractions;
 using VrcWebMap.Backend.Contracts.Spots;
@@ -93,6 +94,35 @@ public sealed class KmlImportUseCaseTests
         Assert.Equal(35.697484, item.Latitude);
         Assert.Equal(139.582739, item.Longitude);
         Assert.Equal(AreaCodes.Japan.Tokyo, item.AreaCode);
+    }
+
+    [Fact]
+    public async Task Preview_KmlFile_AppendsExtensionFreeSourceNameToDescription()
+    {
+        var useCase = CreatePreviewUseCase(isAdmin: true);
+
+        var result = await useCase.ExecuteAsync(new PreviewKmlImport.Request(
+            "観光地.kml",
+            ToBase64(SampleKml()),
+            AreaCodes.Japan.Tokyo));
+
+        Assert.True(result.IsSuccess);
+        var item = Assert.Single(result.Value!.Items);
+        Assert.Equal("VRChatの聖地\n\n出典KML: 観光地", item.Description);
+    }
+
+    [Fact]
+    public async Task Preview_KmzFile_AppendsExtensionFreeSourceNameToDescription()
+    {
+        var useCase = CreatePreviewUseCase(isAdmin: true);
+
+        var result = await useCase.ExecuteAsync(new PreviewKmlImport.Request(
+            "観光地マップ.kmz",
+            Convert.ToBase64String(SampleKmz()),
+            AreaCodes.Japan.Tokyo));
+
+        Assert.True(result.IsSuccess);
+        Assert.EndsWith("出典KML: 観光地マップ", Assert.Single(result.Value!.Items).Description);
     }
 
     [Fact]
@@ -314,6 +344,19 @@ public sealed class KmlImportUseCaseTests
             </kml>
             """);
         return builder.ToString();
+    }
+
+    private static byte[] SampleKmz()
+    {
+        using var memory = new MemoryStream();
+        using (var archive = new ZipArchive(memory, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            var entry = archive.CreateEntry("doc.kml");
+            using var writer = new StreamWriter(entry.Open(), Encoding.UTF8);
+            writer.Write(SampleKml());
+        }
+
+        return memory.ToArray();
     }
 
     private static string ToBase64(string value) =>
