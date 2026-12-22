@@ -236,6 +236,7 @@ static void AddUseCases(IServiceCollection services)
 }
 
 static bool IsWriteEndpoint(PathString path) =>
+    path.StartsWithSegments("/locations/search") ||
     path.StartsWithSegments("/spots/create") ||
     path.StartsWithSegments("/spots/import/kml") ||
     path.StartsWithSegments("/spots/update") ||
