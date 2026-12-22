@@ -19,8 +19,8 @@ public sealed class CreateSpotUseCaseTests
             new FakeCurrentActorAccessor(new CurrentActor("owner-user", IsAdmin: false, HasVRChatDisplayName: true)));
         var request = new CreateSpot.Request(
             "  テストスポット  ",
-            35.681236,
-            139.767125,
+            35.6812355,
+            139.76712549,
             AreaCodes.Japan.Tokyo,
             "  Markdown 説明  ");
 

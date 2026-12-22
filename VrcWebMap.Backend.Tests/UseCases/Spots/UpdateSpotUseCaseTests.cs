@@ -18,8 +18,8 @@ public sealed class UpdateSpotUseCaseTests
         var request = new UpdateSpot.Request(
             existing.Id,
             "  新しい名前  ",
-            35.681236,
-            139.767125,
+            35.6812355,
+            139.76712549,
             AreaCodes.Japan.Osaka,
             "  新しい説明  ");
 

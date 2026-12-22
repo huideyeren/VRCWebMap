@@ -56,8 +56,8 @@ public sealed class CreateSpotUseCase(
             Guid.NewGuid(),
             actor.DiscordUserId,
             request.Name.Trim(),
-            request.Latitude,
-            request.Longitude,
+            SpotCoordinate.Round(request.Latitude),
+            SpotCoordinate.Round(request.Longitude),
             request.AreaCode,
             request.Description.Trim());
 

@@ -6,6 +6,7 @@ services:
       - "5021:8080"
     environment:
       ASPNETCORE_ENVIRONMENT: Development
+      Nominatim__SearchUrl: ${NOMINATIM_SEARCH_URL-https://nominatim.openstreetmap.org/search}
       Database__Provider: PostgreSQL
       ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=vrcwebmap;Username=vrcwebmap;Password=vrcwebmap
     depends_on:

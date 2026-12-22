@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text;
 using Kawa.Abstractions;
 using VrcWebMap.Backend.Contracts.Spots;
@@ -10,6 +11,73 @@ namespace VrcWebMap.Backend.Tests.UseCases.Spots;
 
 public sealed class KmlImportUseCaseTests
 {
+    [Fact]
+    public void FindNearDuplicates_AtExactlyFiftyMeters_ReturnsExistingSpot()
+    {
+        var candidate = new PreviewKmlImport.KmlImportSpotCandidate(
+            SourceIndex: 0,
+            Name: "候補",
+            Description: "説明",
+            Latitude: 35.681236,
+            Longitude: 139.767125,
+            AreaCode: AreaCodes.Japan.Tokyo,
+            IsSelectedByDefault: true,
+            NearbySpots: [],
+            Warnings: []);
+        var existing = SpotAtDistance(candidate.Latitude, candidate.Longitude, 50.0);
+
+        var matches = KmlSpotDuplicateMatcher.FindNearDuplicates(candidate, [existing]);
+
+        var match = Assert.Single(matches);
+        Assert.Equal(existing.Id, match.Id);
+        Assert.InRange(match.DistanceMeters, 49.99, 50.01);
+    }
+
+    [Fact]
+    public void FindNearDuplicates_BeyondFiftyMeters_ReturnsNoSpot()
+    {
+        var candidate = new PreviewKmlImport.KmlImportSpotCandidate(
+            SourceIndex: 0,
+            Name: "候補",
+            Description: "説明",
+            Latitude: 35.681236,
+            Longitude: 139.767125,
+            AreaCode: AreaCodes.Japan.Tokyo,
+            IsSelectedByDefault: true,
+            NearbySpots: [],
+            Warnings: []);
+        var existing = SpotAtDistance(candidate.Latitude, candidate.Longitude, 50.1);
+
+        Assert.Empty(KmlSpotDuplicateMatcher.FindNearDuplicates(candidate, [existing]));
+    }
+
+    [Fact]
+    public async Task Preview_Writer_AnnotatesNearbyCandidateAndDeselectsItByDefault()
+    {
+        var existing = new Spot(
+            Guid.NewGuid(),
+            "existing-user",
+            "既存 Spot",
+            35.697484,
+            139.582739,
+            AreaCodes.Japan.Tokyo,
+            "既存 Spot の説明");
+        var useCase = new PreviewKmlImportUseCase(
+            new FakeSpotRepository(existing),
+            Writer("general-user", isAdmin: false));
+
+        var result = await useCase.ExecuteAsync(new PreviewKmlImport.Request(
+            "spots.kml",
+            ToBase64(SampleKml()),
+            AreaCodes.Japan.Tokyo));
+
+        Assert.True(result.IsSuccess);
+        var item = Assert.Single(result.Value!.Items);
+        Assert.False(item.IsSelectedByDefault);
+        var nearby = Assert.Single(item.NearbySpots);
+        Assert.Equal(existing.Id, nearby.Id);
+    }
+
     [Fact]
     public async Task Preview_KmlPoint_ReturnsCandidateWithLongitudeLatitudeOrder()
     {
@@ -29,9 +97,40 @@ public sealed class KmlImportUseCaseTests
     }
 
     [Fact]
-    public async Task Preview_NonAdmin_ReturnsForbidden()
+    public async Task Preview_KmlFile_AppendsExtensionFreeSourceNameToDescription()
     {
-        var useCase = CreatePreviewUseCase(isAdmin: false);
+        var useCase = CreatePreviewUseCase(isAdmin: true);
+
+        var result = await useCase.ExecuteAsync(new PreviewKmlImport.Request(
+            "観光地.kml",
+            ToBase64(SampleKml()),
+            AreaCodes.Japan.Tokyo));
+
+        Assert.True(result.IsSuccess);
+        var item = Assert.Single(result.Value!.Items);
+        Assert.Equal("VRChatの聖地\n\n出典KML: 観光地", item.Description);
+    }
+
+    [Fact]
+    public async Task Preview_KmzFile_AppendsExtensionFreeSourceNameToDescription()
+    {
+        var useCase = CreatePreviewUseCase(isAdmin: true);
+
+        var result = await useCase.ExecuteAsync(new PreviewKmlImport.Request(
+            "観光地マップ.kmz",
+            Convert.ToBase64String(SampleKmz()),
+            AreaCodes.Japan.Tokyo));
+
+        Assert.True(result.IsSuccess);
+        Assert.EndsWith("出典KML: 観光地マップ", Assert.Single(result.Value!.Items).Description);
+    }
+
+    [Fact]
+    public async Task Preview_ActorWithoutVRChatDisplayName_ReturnsForbidden()
+    {
+        var useCase = new PreviewKmlImportUseCase(
+            new FakeSpotRepository(),
+            new FakeCurrentActorAccessor(new CurrentActor("general-user", IsAdmin: false, HasVRChatDisplayName: false)));
 
         var result = await useCase.ExecuteAsync(new PreviewKmlImport.Request(
             "spots.kml",
@@ -44,29 +143,114 @@ public sealed class KmlImportUseCaseTests
     }
 
     [Fact]
-    public async Task Import_Admin_CreatesSpots()
+    public async Task Import_Writer_CreatesOnlySelectedSpots()
     {
         var repository = new FakeSpotRepository();
         var useCase = new ImportKmlSpotsUseCase(
             repository,
-            FakeDiscordUserRepository.WithVRChatDisplayName("admin-user", "Admin"),
-            Writer("admin-user", isAdmin: true));
+            FakeDiscordUserRepository.WithVRChatDisplayName("general-user", "General"),
+            Writer("general-user", isAdmin: false));
 
         var result = await useCase.ExecuteAsync(new ImportKmlSpots.Request(
             "spots.kml",
             ToBase64(SampleKml()),
-            AreaCodes.Japan.Tokyo));
+            AreaCodes.Japan.Tokyo,
+            [0],
+            []));
 
         Assert.True(result.IsSuccess);
         var spot = Assert.Single(result.Value!.Spots);
-        Assert.Equal("Admin", spot.RegisteredByDisplayName);
+        Assert.Equal("General", spot.RegisteredByDisplayName);
         Assert.True(spot.CanEdit);
         Assert.Equal("井の頭公園駅", spot.Name);
         Assert.Equal(35.697484, spot.Latitude);
         Assert.Equal(139.582739, spot.Longitude);
         Assert.Equal(AreaCodes.Japan.Tokyo, spot.AreaCode);
         Assert.True(repository.Exists(spot.Id));
-        Assert.Equal("admin-user", Assert.Single(repository.SavedSpots).RegisteredByUserId);
+        Assert.Equal("general-user", Assert.Single(repository.SavedSpots).RegisteredByUserId);
+    }
+
+    [Fact]
+    public async Task Import_UnconfirmedNearbySpot_ReturnsReconfirmationWithoutSaving()
+    {
+        var existing = new Spot(
+            Guid.NewGuid(),
+            "existing-user",
+            "既存 Spot",
+            35.697484,
+            139.582739,
+            AreaCodes.Japan.Tokyo,
+            "既存 Spot の説明");
+        var repository = new FakeSpotRepository(existing);
+        var useCase = new ImportKmlSpotsUseCase(
+            repository,
+            FakeDiscordUserRepository.WithVRChatDisplayName("general-user", "General"),
+            Writer("general-user", isAdmin: false));
+
+        var result = await useCase.ExecuteAsync(new ImportKmlSpots.Request(
+            "spots.kml",
+            ToBase64(SampleKml()),
+            AreaCodes.Japan.Tokyo,
+            [0],
+            []));
+
+        Assert.True(result.IsSuccess);
+        Assert.Empty(result.Value!.Spots);
+        var item = Assert.Single(result.Value.ReconfirmationRequiredItems);
+        Assert.Equal(0, item.SourceIndex);
+        Assert.Equal(existing.Id, Assert.Single(item.NearbySpots).Id);
+        Assert.Empty(repository.SavedSpots);
+    }
+
+    [Fact]
+    public async Task Import_ConfirmedNearbySpot_CreatesSpot()
+    {
+        var existing = new Spot(
+            Guid.NewGuid(),
+            "existing-user",
+            "既存 Spot",
+            35.697484,
+            139.582739,
+            AreaCodes.Japan.Tokyo,
+            "既存 Spot の説明");
+        var repository = new FakeSpotRepository(existing);
+        var useCase = new ImportKmlSpotsUseCase(
+            repository,
+            FakeDiscordUserRepository.WithVRChatDisplayName("general-user", "General"),
+            Writer("general-user", isAdmin: false));
+
+        var result = await useCase.ExecuteAsync(new ImportKmlSpots.Request(
+            "spots.kml",
+            ToBase64(SampleKml()),
+            AreaCodes.Japan.Tokyo,
+            [0],
+            [new ImportKmlSpots.NearDuplicateConfirmation(0, [existing.Id])]));
+
+        Assert.True(result.IsSuccess);
+        Assert.Single(result.Value!.Spots);
+        Assert.Empty(result.Value.ReconfirmationRequiredItems);
+    }
+
+    [Fact]
+    public async Task Import_DuplicateConfirmationForCandidate_ReturnsValidation()
+    {
+        var useCase = new ImportKmlSpotsUseCase(
+            new FakeSpotRepository(),
+            FakeDiscordUserRepository.WithVRChatDisplayName("general-user", "General"),
+            Writer("general-user", isAdmin: false));
+
+        var result = await useCase.ExecuteAsync(new ImportKmlSpots.Request(
+            "spots.kml",
+            ToBase64(SampleKml()),
+            AreaCodes.Japan.Tokyo,
+            [0],
+            [
+                new ImportKmlSpots.NearDuplicateConfirmation(0, []),
+                new ImportKmlSpots.NearDuplicateConfirmation(0, [])
+            ]));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(KawaErrorKind.Validation, result.Error!.Kind);
     }
 
     [Fact]
@@ -110,7 +294,7 @@ public sealed class KmlImportUseCaseTests
     }
 
     private static PreviewKmlImportUseCase CreatePreviewUseCase(bool isAdmin) =>
-        new(Writer(isAdmin ? "admin-user" : "general-user", isAdmin));
+        new(new FakeSpotRepository(), Writer(isAdmin ? "admin-user" : "general-user", isAdmin));
 
     private static FakeCurrentActorAccessor Writer(string userId, bool isAdmin) =>
         new(new CurrentActor(userId, isAdmin, HasVRChatDisplayName: true));
@@ -124,7 +308,7 @@ public sealed class KmlImportUseCaseTests
               <name>井の頭公園駅</name>
               <description><![CDATA[<p>VRChatの聖地</p>]]></description>
               <Point>
-                <coordinates>139.582739,35.697484,0</coordinates>
+                <coordinates>139.5827385,35.69748449,0</coordinates>
               </Point>
             </Placemark>
           </Document>
@@ -162,6 +346,33 @@ public sealed class KmlImportUseCaseTests
         return builder.ToString();
     }
 
+    private static byte[] SampleKmz()
+    {
+        using var memory = new MemoryStream();
+        using (var archive = new ZipArchive(memory, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            var entry = archive.CreateEntry("doc.kml");
+            using var writer = new StreamWriter(entry.Open(), Encoding.UTF8);
+            writer.Write(SampleKml());
+        }
+
+        return memory.ToArray();
+    }
+
     private static string ToBase64(string value) =>
         Convert.ToBase64String(Encoding.UTF8.GetBytes(value));
+
+    private static Spot SpotAtDistance(double latitude, double longitude, double meters)
+    {
+        // A northward move keeps the test's expected surface distance independent of longitude.
+        var latitudeOffset = meters / 6_371_008.8 * 180 / Math.PI;
+        return new Spot(
+            Guid.NewGuid(),
+            "existing-user",
+            "既存 Spot",
+            latitude + latitudeOffset,
+            longitude,
+            AreaCodes.Japan.Tokyo,
+            "既存 Spot の説明");
+    }
 }

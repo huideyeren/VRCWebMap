@@ -36,8 +36,25 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.TypeInfoResolverChain.Insert(0, AppJsonSerializerContext.Default);
 });
 builder.Services.Configure<DiscordOptions>(builder.Configuration.GetSection("Discord"));
+builder.Services.Configure<AppOptions>(builder.Configuration.GetSection("App"));
+builder.Services.AddSingleton(provider => provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<AppOptions>>().Value);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentActorAccessor, HttpCurrentActorAccessor>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<ILocationSearchService, NominatimLocationSearchService>();
+builder.Services.AddHttpClient("Nominatim", client =>
+{
+    if (Uri.TryCreate(builder.Configuration["Nominatim:SearchUrl"], UriKind.Absolute, out var url)
+        && url.Scheme == Uri.UriSchemeHttps)
+        client.BaseAddress = url;
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("VRCWebMap/1.0 (+https://github.com/huideyeren/VRCWebMap)");
+    client.Timeout = TimeSpan.FromSeconds(8);
+    client.MaxResponseContentBufferSize = 512 * 1024;
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+{
+    AllowAutoRedirect = false,
+    UseCookies = false
+}).RemoveAllLoggers();
 builder.Services.AddHttpClient<DiscordApiClient>();
 builder.Services.AddHttpClient<IOpenGraphPreviewProvider, OpenGraphPreviewClient>(client =>
 {
@@ -198,8 +215,10 @@ static void AddUseCases(IServiceCollection services)
     services.AddScoped<IUseCase<UpdatePlaceInfo.Request, UpdatePlaceInfo.Response>, UpdatePlaceInfoUseCase>();
     services.AddScoped<IUseCase<CreateSpot.Request, CreateSpot.Response>, CreateSpotUseCase>();
     services.AddScoped<IUseCase<DeleteSpot.Request, DeleteSpot.Response>, DeleteSpotUseCase>();
+    services.AddScoped<IUseCase<ExportKmlSpots.Request, ExportKmlSpots.Response>, ExportKmlSpotsUseCase>();
     services.AddScoped<IUseCase<GetSpot.Request, GetSpot.Response>, GetSpotUseCase>();
     services.AddScoped<IUseCase<ImportKmlSpots.Request, ImportKmlSpots.Response>, ImportKmlSpotsUseCase>();
+    services.AddScoped<IUseCase<SearchLocationCandidates.Request, SearchLocationCandidates.Response>, SearchLocationCandidatesUseCase>();
     services.AddScoped<IUseCase<ListSpots.Request, ListSpots.Response>, ListSpotsUseCase>();
     services.AddScoped<IUseCase<PreviewKmlImport.Request, PreviewKmlImport.Response>, PreviewKmlImportUseCase>();
     services.AddScoped<IUseCase<UpdateSpot.Request, UpdateSpot.Response>, UpdateSpotUseCase>();
@@ -217,6 +236,7 @@ static void AddUseCases(IServiceCollection services)
 }
 
 static bool IsWriteEndpoint(PathString path) =>
+    path.StartsWithSegments("/locations/search") ||
     path.StartsWithSegments("/spots/create") ||
     path.StartsWithSegments("/spots/import/kml") ||
     path.StartsWithSegments("/spots/update") ||

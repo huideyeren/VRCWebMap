@@ -166,6 +166,21 @@ Do not add the `bot` scope to the login URL. Guild membership is checked with
 the user's OAuth access token, and application administrator status is managed
 inside VRC Web Map.
 
+### KML Export Setting
+
+KML export includes a direct link back to each source Spot. The map screen
+uses the hostname of the browser that started the export. For non-browser API
+clients, set the externally reachable fallback base URL (including any
+reverse-proxy path prefix):
+
+```text
+App__PublicBaseUrl=https://maps.example.com
+```
+
+The exported KML can be imported into Google My Maps or uMap. It retains the
+Spot description, source, registrant display name, and the direct link. It is
+not an OpenStreetMap API posting format and does not submit data to OSM.
+
 ## Restore, Build, and Test
 
 In this Codex workspace, NuGet package writes are routed to `/private/tmp` to
@@ -628,6 +643,8 @@ Kawa API catalog と OpenAPI endpoint もアプリケーションに map され�
 
 - 地図を右クリックすると、その位置の Spot 登録フォームを表示します。
 - Spot marker をクリックすると、右ペインに Spot と関連データを表示します。
+- 右上のズーム操作とレイヤー切替から、細かい縮尺と標準地図・国土地理院航空写真を選べます。
+- 地図画面のKML移行・出力パネルでは、選択したSpotをGoogle My Maps/uMap向けKMLとして出力できます。ログイン済みでVRChat表示名を登録した利用者は、KML/KMZをプレビューしてSpotとして取り込めます。既存Spotから50m以内の候補は、明示的に選択するまで取り込みません。
 - ローカル開発で frontend bundle を作る場合は、`pnpm install` の後に `pnpm build` を実行します。
 - 依存管理には PNPM を使い、`pnpm-lock.yaml` をコミットします。このプロジェクトでは
   `npm install` / `npm ci` は使いません。
@@ -658,3 +675,19 @@ import または再公開する場合は、対象サービスの利用規約と�
 食べログ、Retty、X、Instagram などの外部サービスに由来するデータやリンクは、
 それぞれの規約の対象となる場合があります。これらの権利と利用条件は、
 このソースコードのライセンスとは別に扱ってください。
+
+### 新規登録の候補地検索
+
+「既存検索」と Enter は登録済み Spot の検索です。ログインして VRChat 表示名を登録すると、
+「新規登録」で公開地名を検索できます。赤いピンまたは一覧から位置を選び、地域・説明を入力して保存します。
+入力中の自動検索はありません。候補検索では検索語を外部に送るため、個人情報や機密情報は入力しないでください。
+
+検索元は Nominatim、データは [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) です。
+[公開サービスの利用規約](https://operations.osmfoundation.org/policies/nominatim/)に従い、
+少人数・単一 backend での運用を想定しています。全ユーザーで同時送信を1件に限定し、応答終了後1秒以上空けます。
+混雑中は自動再送せず、同一検索語の結果はプロセス内に最大24時間、512件まで保持します。
+再起動でキャッシュは消えます。検索語を含む外向き URL を監視ログに記録しないでください。
+
+接続先は Nominatim:SearchUrl（環境変数 Nominatim__SearchUrl、Compose は NOMINATIM_SEARCH_URL）で
+HTTPS の検索エンドポイントを指定できます。空文字列で外部送信を停止できます。
+複数台に増やす前に、共通の送信制限とキャッシュを持つプロキシ、自前の Nominatim、または契約サービスへ切り替えてください。

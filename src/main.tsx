@@ -4,7 +4,11 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { toggleFormPanel, type FormPanel } from "./collapsible-panels";
 import { createSpotIcon, getCurrentPosition } from "./map-ui";
+import { GsiSeamlessPhotoUrl, MapZoomOptions, roundCoordinate } from "./map-controls";
 import { getSpotCategoryKey, groupSpotsByArea } from "./spot-regions";
+import { getConfirmations, getDefaultSelectedSourceIndexes } from "./kml-transfer";
+
+type LocationCandidate = { name: string; displayName: string; latitude: number; longitude: number };
 
 type SelectSpotOptions = {
     updateUrl?: boolean;
@@ -36,6 +40,9 @@ function App() {
     const [isSaving, setIsSaving] = useState(false);
     const [isMapBrandVisible, setIsMapBrandVisible] = useState(true);
     const [isLocating, setIsLocating] = useState(false);
+    const [candidates, setCandidates] = useState<LocationCandidate[]>([]);
+    const [finding, setFinding] = useState(false);
+    const searchVersion = useRef(0);
     const spotCount = spots.length;
     const registrantName = getUserDisplayName(currentUser);
 
@@ -57,14 +64,24 @@ function App() {
         }
 
         const map = L.map(mapElementRef.current, {
-            zoomControl: false
+            zoomControl: false,
+            ...MapZoomOptions
         }).setView(TokyoStation, 6);
 
-        L.control.zoom({ position: "bottomleft" }).addTo(map);
-        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-            maxZoom: 19,
-            attribution: "&copy; OpenStreetMap contributors"
-        }).addTo(map);
+        const baseLayers = {
+            "標準地図": L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+                maxZoom: 19,
+                attribution: "&copy; OpenStreetMap contributors"
+            }),
+            "航空写真（日本周辺のみ）": L.tileLayer(GsiSeamlessPhotoUrl, {
+                maxZoom: 18,
+                attribution: "地理院タイル"
+            })
+        };
+        baseLayers["標準地図"].addTo(map);
+        L.control.layers(baseLayers, undefined, { position: "topright" }).addTo(map);
+        L.control.zoom({ position: "topright", zoomInText: "+", zoomOutText: "−" }).addTo(map);
+        L.control.scale({ position: "bottomright", imperial: false }).addTo(map);
 
         map.on("contextmenu", (event) => {
             if (!currentUserRef.current?.hasVRChatDisplayName) {
@@ -74,6 +91,7 @@ function App() {
                 return;
             }
 
+            clearCandidates();
             const lat = roundCoordinate(event.latlng.lat);
             const lng = roundCoordinate(event.latlng.lng);
             clearLinkedSpotId();
@@ -121,6 +139,25 @@ function App() {
         }
     }, [spots]);
 
+    useEffect(() => {
+        const map = mapRef.current;
+        if (!map || !candidates.length) return;
+        const layer = L.layerGroup().addTo(map);
+        candidates.forEach((candidate, index) => {
+            L.marker([candidate.latitude, candidate.longitude], {
+                title: candidate.displayName,
+                alt: candidate.displayName,
+                zIndexOffset: 1000,
+                icon: L.divIcon({
+                    className: "spot-div-icon",
+                    html: `<span class="spot-pin candidate-pin"><b>${index + 1}</b></span>`,
+                    iconSize: [30, 38], iconAnchor: [15, 36]
+                })
+            }).addTo(layer).on("click", () => chooseCandidate(candidate));
+        });
+        return () => { layer.remove(); };
+    }, [candidates]);
+
     const panelTitle = useMemo(() => {
         if (screen === "profile") {
             return "プロフィール設定";
@@ -134,8 +171,8 @@ function App() {
             return selectedSpot.name;
         }
 
-        return "Spot 詳細";
-    }, [draft, screen, selectedSpot]);
+        return candidates.length ? "登録候補" : "Spot 詳細";
+    }, [draft, screen, selectedSpot, candidates]);
 
     async function loadInitialMapState() {
         setMessage("");
@@ -160,11 +197,12 @@ function App() {
 
     async function refreshSpots() {
         setMessage("");
-        const loaded = await loadSpots(searchQuery);
+        const loaded = await loadSpots(submittedSearchQuery);
         setSpots(loaded);
     }
 
     async function selectSpot(spot, options: SelectSpotOptions = {}) {
+        clearCandidates();
         const shouldUpdateUrl = options.updateUrl ?? true;
         const shouldCenter = options.center ?? true;
         const nextScreen = options.screen ?? "map";
@@ -200,6 +238,7 @@ function App() {
             return;
         }
 
+        const version = searchVersion.current;
         setIsLocating(true);
         if (showError) {
             setMessage("");
@@ -207,6 +246,7 @@ function App() {
 
         try {
             const position = await getCurrentPosition();
+            if (version !== searchVersion.current) return;
             centerMap([position.coords.latitude, position.coords.longitude], 13);
         } catch (error) {
             // 初期表示の位置情報は任意。明示ボタンで要求された場合だけ理由を通知します。
@@ -249,7 +289,7 @@ function App() {
     }
 
     async function reloadAfterSpotMutation(spotId) {
-        const loaded = await loadSpots(searchQuery);
+        const loaded = await loadSpots(submittedSearchQuery);
         setSpots(loaded);
 
         if (spotId) {
@@ -283,12 +323,12 @@ function App() {
         try {
             const created = await createSpot({
                 name: draft.name,
-                latitude: Number(draft.latitude),
-                longitude: Number(draft.longitude),
+                latitude: roundCoordinate(Number(draft.latitude)),
+                longitude: roundCoordinate(Number(draft.longitude)),
                 areaCode: Number(draft.areaCode),
                 description: draft.description
             });
-            const loaded = await loadSpots(searchQuery);
+            const loaded = await loadSpots(submittedSearchQuery);
             setSpots(loaded);
             setDraft(null);
             setSelectedSpot(created);
@@ -300,7 +340,68 @@ function App() {
         }
     }
 
+    function clearCandidates() {
+        searchVersion.current++;
+        setCandidates([]);
+        setFinding(false);
+    }
+
+    function chooseCandidate(candidate: LocationCandidate) {
+        if (!currentUserRef.current?.hasVRChatDisplayName) return;
+        clearCandidates();
+        clearLinkedSpotId();
+        setSelectedSpot(null);
+        setSelectedDetails(null);
+        setScreen("map");
+        centerMap([candidate.latitude, candidate.longitude], 17);
+        setDraft({
+            name: candidate.name, description: "", areaCode: "",
+            latitude: roundCoordinate(candidate.latitude),
+            longitude: roundCoordinate(candidate.longitude)
+        });
+        setMessage("登録前に位置と都道府県・地域を確認してください。");
+    }
+
+    async function findCandidates() {
+        const query = searchQuery.trim();
+        if (!query || finding || !currentUser?.hasVRChatDisplayName) return;
+        clearCandidates();
+        const version = searchVersion.current;
+        setFinding(true);
+        setMessage("");
+        setScreen("map");
+        setIsMapBrandVisible(false);
+        try {
+            const [body, allSpots] = await Promise.all([
+                postJson("/locations/search", { query }),
+                submittedSearchQuery ? loadSpots() : Promise.resolve(null)
+            ]);
+            if (version !== searchVersion.current) return;
+            const results: LocationCandidate[] = unwrap(body).candidates;
+            if (allSpots) setSpots(allSpots);
+            setSubmittedSearchQuery("");
+            setSelectedSpot(null);
+            setSelectedDetails(null);
+            clearLinkedSpotId();
+            setCandidates(results);
+            if (results.length) {
+                mapRef.current?.fitBounds(results.map(c => [c.latitude, c.longitude]), {
+                    padding: [42, 60], maxZoom: 17
+                });
+                setMessage("赤いピンまたは一覧から登録する位置を選んでください。");
+            } else {
+                setMessage("候補地が見つかりません。市区町村名を加えて検索するか、地図を右クリックしてください。");
+            }
+        } catch (error) {
+            if (version === searchVersion.current) setMessage(error.message);
+        } finally {
+            if (version === searchVersion.current) setFinding(false);
+        }
+    }
+
     async function searchSpots(event) {
+        clearCandidates();
+        const version = searchVersion.current;
         event.preventDefault();
         setMessage("");
         setDraft(null);
@@ -310,6 +411,7 @@ function App() {
 
         try {
             const loaded = await loadSpots(searchQuery);
+            if (version !== searchVersion.current) return;
             setSpots(loaded);
             setSubmittedSearchQuery(searchQuery.trim());
             if (searchQuery.trim() && loaded.length === 0) {
@@ -321,6 +423,8 @@ function App() {
     }
 
     async function clearSearch() {
+        clearCandidates();
+        const version = searchVersion.current;
         setSearchQuery("");
         setMessage("");
         setDraft(null);
@@ -329,7 +433,9 @@ function App() {
         clearLinkedSpotId();
 
         try {
-            setSpots(await loadSpots());
+            const loaded = await loadSpots();
+            if (version !== searchVersion.current) return;
+            setSpots(loaded);
             setSubmittedSearchQuery("");
         } catch (error) {
             setMessage(error.message);
@@ -337,6 +443,7 @@ function App() {
     }
 
     async function logout() {
+        clearCandidates();
         setMessage("");
 
         try {
@@ -351,6 +458,7 @@ function App() {
     }
 
     function openProfileScreen() {
+        clearCandidates();
         if (!currentUser) {
             return;
         }
@@ -369,7 +477,18 @@ function App() {
             React.createElement(SearchPanel, {
                 query: searchQuery,
                 resultCount: spotCount,
-                onChange: setSearchQuery,
+                onChange: value => {
+                    if (finding || candidates.length) {
+                        clearCandidates();
+                        setMessage("");
+                    }
+                    setSearchQuery(value);
+                },
+                onFind: findCandidates,
+                canRegister: Boolean(currentUser?.hasVRChatDisplayName) && !draft,
+                finding,
+                candidateCount: candidates.length,
+                hasFilter: Boolean(submittedSearchQuery),
                 onSubmit: searchSpots,
                 onClear: clearSearch,
                 compact: true
@@ -484,6 +603,19 @@ function App() {
                     areas,
                     isSaving,
                     onChange: setDraft,
+                    onUseMapCenter: () => {
+                        const center = mapRef.current?.getCenter();
+                        if (!center) {
+                            setMessage("地図の準備が完了してからお試しください。");
+                            return;
+                        }
+
+                        setDraft((current) => current && {
+                            ...current,
+                            latitude: roundCoordinate(center.lat),
+                            longitude: roundCoordinate(center.lng)
+                        });
+                    },
                     onSubmit: saveDraft,
                     onCancel: () => {
                         setDraft(null);
@@ -504,7 +636,14 @@ function App() {
                     onSpotDeleted: clearDeletedSpot,
                     onMessage: setMessage
                 }) : null,
-                screen !== "profile" && !draft && !selectedSpot ? React.createElement(EmptyState, {
+                candidates.length > 0 ? React.createElement("ol", { className: "candidate-list" },
+                    candidates.map((candidate, index) => React.createElement("li", { key: index },
+                        React.createElement("button", {
+                            type: "button", onClick: () => chooseCandidate(candidate)
+                        }, candidate.displayName)
+                    ))
+                ) : null,
+                screen !== "profile" && !draft && !selectedSpot && !candidates.length ? React.createElement(EmptyState, {
                     onReload: refreshSpots,
                     currentUser,
                     onOpenProfile: openProfileScreen
@@ -515,6 +654,13 @@ function App() {
                     selectedSpotId: selectedSpot?.id,
                     resetKey: submittedSearchQuery,
                     onSelect: selectSpot
+                }) : null,
+                screen !== "profile" && !draft && !selectedSpot ? React.createElement(KmlTransferPanel, {
+                    areas,
+                    spots,
+                    currentUser,
+                    onImported: refreshSpots,
+                    onMessage: setMessage
                 }) : null
             )
         )
@@ -539,12 +685,6 @@ function AdminScreen({ spots, selectedSpot, selectedDetails, areas, currentUser,
             React.createElement("button", { type: "button", className: "secondary", onClick: onBack }, "通常画面へ戻る"),
             React.createElement("button", { type: "button", className: "secondary", onClick: onReload }, "Spot を再読み込み")
         ),
-        React.createElement(KmlImportPanel, {
-            areas,
-            currentUser,
-            onImported: onReload,
-            onMessage
-        }),
         React.createElement("div", { className: "admin-card" },
             React.createElement("h4", null, "管理対象 Spot"),
             spots.length === 0
@@ -577,14 +717,18 @@ function AdminScreen({ spots, selectedSpot, selectedDetails, areas, currentUser,
     );
 }
 
-export function KmlImportPanel({ areas, currentUser, onImported, onMessage }) {
+export function KmlTransferPanel({ areas, spots, currentUser, onImported, onMessage }) {
     const [file, setFile] = useState(null);
     const [defaultAreaCode, setDefaultAreaCode] = useState(DefaultAreaCode);
     const [preview, setPreview] = useState(null);
+    const [selectedSourceIndexes, setSelectedSourceIndexes] = useState(() => new Set<number>());
+    const [selectedSpotIds, setSelectedSpotIds] = useState(() => new Set<string>());
     const [isPreviewing, setIsPreviewing] = useState(false);
     const [isImporting, setIsImporting] = useState(false);
+    const [isExporting, setIsExporting] = useState(false);
 
     const candidateCount = preview?.items?.length ?? 0;
+    const areAllSpotExportsSelected = spots.length > 0 && spots.every((spot) => selectedSpotIds.has(spot.id));
 
     async function buildPayload() {
         if (!file) {
@@ -607,6 +751,7 @@ export function KmlImportPanel({ areas, currentUser, onImported, onMessage }) {
         try {
             const nextPreview = await previewKmlImport(await buildPayload());
             setPreview(nextPreview);
+            setSelectedSourceIndexes(new Set(getDefaultSelectedSourceIndexes(nextPreview.items ?? [])));
             onMessage(`${nextPreview.items?.length ?? 0} 件の Spot 候補を読み込みました。`);
         } catch (error) {
             onMessage(error.message);
@@ -620,9 +765,24 @@ export function KmlImportPanel({ areas, currentUser, onImported, onMessage }) {
         onMessage("");
 
         try {
-            const result = await importKmlSpots(await buildPayload());
+            const payload = await buildPayload();
+            const result = await importKmlSpots({
+                ...payload,
+                selectedSourceIndexes: [...selectedSourceIndexes],
+                confirmations: getConfirmations(preview?.items ?? [], selectedSourceIndexes)
+            });
+
+            if (result.reconfirmationRequiredItems?.length) {
+                const refreshedPreview = await previewKmlImport(payload);
+                setPreview(refreshedPreview);
+                setSelectedSourceIndexes(new Set());
+                onMessage("近くにSpotが追加されています。候補を確認し、必要なものだけもう一度選択してください。");
+                return;
+            }
+
             setPreview(null);
             setFile(null);
+            setSelectedSourceIndexes(new Set());
             await onImported();
             onMessage(`${result.spots?.length ?? 0} 件の Spot を import しました。`);
         } catch (error) {
@@ -632,9 +792,86 @@ export function KmlImportPanel({ areas, currentUser, onImported, onMessage }) {
         }
     }
 
-    return React.createElement("form", { className: "admin-card kml-import-panel", onSubmit: previewFile },
-        React.createElement("h4", null, "KML/KMZ import"),
-        React.createElement("p", { className: "meta" }, "Google My Maps などから export した KML/KMZ の Point Placemark を Spot 候補として読み込みます。座標は WGS84 の longitude,latitude として扱います。"),
+    function toggleCandidate(sourceIndex) {
+        setSelectedSourceIndexes((current) => {
+            const next = new Set(current);
+            if (next.has(sourceIndex)) {
+                next.delete(sourceIndex);
+            } else {
+                next.add(sourceIndex);
+            }
+            return next;
+        });
+    }
+
+    function toggleSpotForExport(spotId) {
+        setSelectedSpotIds((current) => {
+            const next = new Set(current);
+            if (next.has(spotId)) {
+                next.delete(spotId);
+            } else {
+                next.add(spotId);
+            }
+            return next;
+        });
+    }
+
+    function selectAllSpotExports() {
+        setSelectedSpotIds(new Set(spots.map(spot => spot.id)));
+    }
+
+    function clearSpotExportSelection() {
+        setSelectedSpotIds(new Set());
+    }
+
+    async function exportSelected() {
+        if (selectedSpotIds.size === 0) {
+            onMessage("出力するSpotを選択してください。");
+            return;
+        }
+
+        setIsExporting(true);
+        onMessage("");
+        try {
+            const result = await exportKmlSpots({
+                spotIds: [...selectedSpotIds],
+                publicBaseUrl: window.location.origin
+            });
+            downloadText(result.content, result.fileName, "application/vnd.google-earth.kml+xml");
+            onMessage(`${selectedSpotIds.size} 件の Spot をKMLとして出力しました。`);
+        } catch (error) {
+            onMessage(error.message);
+        } finally {
+            setIsExporting(false);
+        }
+    }
+
+    return React.createElement("details", { className: "admin-card kml-import-panel kml-transfer-panel" },
+        React.createElement("summary", null, "KMLで移行・出力"),
+        React.createElement("div", { className: "kml-transfer-content" },
+        React.createElement("p", { className: "meta" }, "Google My Maps とuMapで使えるKML形式です。OSMへ自動投稿はせず、必要なら出力したKMLをuMapなどで利用します。"),
+        React.createElement("section", { className: "kml-transfer-section" },
+            React.createElement("h4", null, "選択してKMLを出力"),
+            React.createElement("p", { className: "meta" }, "出力データには出典、登録者名、元Spotへのリンクを含めます。"),
+            spots.length === 0 ? React.createElement("p", { className: "meta" }, "出力できるSpotはまだありません。") : React.createElement("div", { className: "kml-export-list" }, spots.map((spot) =>
+                React.createElement("label", { key: spot.id, className: "kml-choice" },
+                    React.createElement("input", {
+                        type: "checkbox",
+                        checked: selectedSpotIds.has(spot.id),
+                        onChange: () => toggleSpotForExport(spot.id)
+                    }),
+                    `${spot.name} / ${formatAreaName(spot.areaCode, areas)}`
+                )
+            )),
+            React.createElement("div", { className: "actions" },
+                React.createElement("button", { type: "button", className: "secondary", disabled: isExporting || areAllSpotExportsSelected, onClick: selectAllSpotExports }, "全選択"),
+                React.createElement("button", { type: "button", className: "secondary", disabled: isExporting || selectedSpotIds.size === 0, onClick: clearSpotExportSelection }, "選択をクリア"),
+                React.createElement("button", { type: "button", disabled: isExporting || selectedSpotIds.size === 0, onClick: exportSelected }, isExporting ? "出力中..." : `選択した ${selectedSpotIds.size} 件を出力`)
+            )
+        ),
+        currentUser?.hasVRChatDisplayName ? React.createElement("form", { className: "kml-transfer-section", onSubmit: previewFile },
+            React.createElement("h4", null, "KML/KMZをSpotとして取り込む"),
+            React.createElement("p", { className: "meta" }, "Point PlacemarkをSpot候補として読み込みます。既存Spotから50m以内の候補は、重複の可能性があるため初期状態では選択しません。"),
         React.createElement("label", null,
             "KML/KMZ ファイル",
             React.createElement("input", {
@@ -643,6 +880,7 @@ export function KmlImportPanel({ areas, currentUser, onImported, onMessage }) {
                 onChange: (event) => {
                     setFile(event.target.files?.[0] ?? null);
                     setPreview(null);
+                    setSelectedSourceIndexes(new Set());
                 }
             })
         ),
@@ -653,6 +891,7 @@ export function KmlImportPanel({ areas, currentUser, onImported, onMessage }) {
                 onChange: (event) => {
                     setDefaultAreaCode(Number(event.target.value));
                     setPreview(null);
+                    setSelectedSourceIndexes(new Set());
                 }
             } as React.SelectHTMLAttributes<HTMLSelectElement>,
                 areas.map((area) => React.createElement("option", { key: area.areaCode, value: area.areaCode }, area.areaName))
@@ -660,7 +899,7 @@ export function KmlImportPanel({ areas, currentUser, onImported, onMessage }) {
         ),
         React.createElement("div", { className: "actions" },
             React.createElement("button", { type: "submit", disabled: isPreviewing || isImporting }, isPreviewing ? "解析中..." : "Preview"),
-            React.createElement("button", { type: "button", className: "secondary", onClick: importFile, disabled: isPreviewing || isImporting || candidateCount === 0 }, isImporting ? "Import 中..." : "Import")
+            React.createElement("button", { type: "button", className: "secondary", onClick: importFile, disabled: isPreviewing || isImporting || selectedSourceIndexes.size === 0 }, isImporting ? "Import 中..." : `選択した ${selectedSourceIndexes.size} 件をImport`)
         ),
         preview ? React.createElement("div", { className: "kml-preview" },
             React.createElement("p", { className: "meta" }, `候補: ${candidateCount} 件 / 未対応 Placemark: ${preview.unsupportedPlacemarkCount ?? 0} 件`),
@@ -669,22 +908,36 @@ export function KmlImportPanel({ areas, currentUser, onImported, onMessage }) {
             ) : null,
             candidateCount === 0
                 ? React.createElement("p", { className: "meta" }, "import 可能な Point Placemark はありません。")
-                : React.createElement("div", { className: "related-list" }, preview.items.slice(0, 10).map((item, index) =>
-                    React.createElement("div", { key: `${item.name}-${index}`, className: "related-item" },
+                : React.createElement("div", { className: "related-list" }, preview.items.map((item) =>
+                    React.createElement("label", { key: item.sourceIndex, className: "related-item kml-candidate" },
+                        React.createElement("input", {
+                            type: "checkbox",
+                            checked: selectedSourceIndexes.has(item.sourceIndex),
+                            onChange: () => toggleCandidate(item.sourceIndex)
+                        }),
+                        React.createElement("span", null,
                         React.createElement("strong", null, item.name),
                         React.createElement("p", { className: "meta" }, `${formatCoordinate(item.latitude)}, ${formatCoordinate(item.longitude)} / ${formatAreaName(item.areaCode, areas)}`),
+                        item.nearbySpots?.length ? React.createElement("p", { className: "meta" }, `近くの既存Spot: ${item.nearbySpots.map((spot) => `${spot.name}（${Math.round(spot.distanceMeters)}m）`).join("、")}。追加する場合はチェックしてください。`) : null,
                         item.warnings?.length ? React.createElement("ul", { className: "warning-list" },
                             item.warnings.map((warning, warningIndex) => React.createElement("li", { key: warningIndex }, warning))
-                        ) : null
+                        ) : null)
                     )
                 )),
-            candidateCount > 10 ? React.createElement("p", { className: "meta" }, `ほか ${candidateCount - 10} 件`) : null
         ) : null
+        ) : React.createElement("p", { className: "meta" }, currentUser ? "KMLの取り込みには、先にVRChat表示名を登録してください。" : "KMLの取り込みには、ログインしてVRChat表示名を登録してください。")
+        )
     );
 }
 
-function SpotForm({ draft, areas, isSaving, onChange, onSubmit, onCancel, submitLabel = "Spot を登録" }) {
+function SpotForm({ draft, areas, isSaving, onChange, onUseMapCenter = null, onSubmit, onCancel, submitLabel = "Spot を登録" }) {
     const update = (key) => (event) => onChange({ ...draft, [key]: event.target.value });
+    const roundOnBlur = (key: "latitude" | "longitude") => (event: React.FocusEvent<HTMLInputElement>) => {
+        const input = event.currentTarget;
+        if (input.value && input.validity.valid) {
+            onChange({ ...draft, [key]: roundCoordinate(input.valueAsNumber) });
+        }
+    };
     const selectedAreaCode = Number(draft.areaCode);
     const hasSelectedArea = areas.some((area) => area.areaCode === selectedAreaCode);
 
@@ -714,11 +967,12 @@ function SpotForm({ draft, areas, isSaving, onChange, onSubmit, onCancel, submit
                 "緯度",
                 React.createElement("input", {
                     type: "number",
-                    step: "0.000001",
+                    step: "any",
                     min: "-90",
                     max: "90",
                     value: draft.latitude,
                     onChange: update("latitude"),
+                    onBlur: roundOnBlur("latitude"),
                     required: true
                 })
             ),
@@ -726,11 +980,12 @@ function SpotForm({ draft, areas, isSaving, onChange, onSubmit, onCancel, submit
                 "経度",
                 React.createElement("input", {
                     type: "number",
-                    step: "0.000001",
+                    step: "any",
                     min: "-180",
                     max: "180",
                     value: draft.longitude,
                     onChange: update("longitude"),
+                    onBlur: roundOnBlur("longitude"),
                     required: true
                 })
             )
@@ -742,13 +997,14 @@ function SpotForm({ draft, areas, isSaving, onChange, onSubmit, onCancel, submit
                 onChange: update("areaCode"),
                 required: true
             },
-                !hasSelectedArea
+                draft.areaCode === "" ? React.createElement("option", { value: "", disabled: true }, "地域を選択してください") : !hasSelectedArea
                     ? React.createElement("option", { value: draft.areaCode }, formatAreaName(draft.areaCode, areas))
                     : null,
                 areas.map((area) => React.createElement("option", { key: area.areaCode, value: area.areaCode }, area.areaName))
             )
         ),
         React.createElement("div", { className: "actions" },
+            onUseMapCenter ? React.createElement("button", { type: "button", className: "secondary", onClick: onUseMapCenter }, "地図中心を座標に反映") : null,
             React.createElement("button", { type: "submit", disabled: isSaving }, isSaving ? "保存中..." : submitLabel),
             React.createElement("button", { type: "button", className: "secondary", onClick: onCancel }, "キャンセル")
         )
@@ -1060,8 +1316,8 @@ function AdminSpotEditor({ spot, areas, canDelete, onChanged, onDeleted, onSaved
             const updated = await updateSpot({
                 id: spot.id,
                 name: draft.name,
-                latitude: Number(draft.latitude),
-                longitude: Number(draft.longitude),
+                latitude: roundCoordinate(Number(draft.latitude)),
+                longitude: roundCoordinate(Number(draft.longitude)),
                 areaCode: Number(draft.areaCode),
                 description: draft.description
             });
@@ -1326,7 +1582,7 @@ function CommentFields({ value, onChange }) {
     );
 }
 
-function SearchPanel({ query, resultCount, onChange, onSubmit, onClear, compact = false }) {
+function SearchPanel({ query, resultCount, onChange, onSubmit, onClear, onFind, canRegister, finding, candidateCount, hasFilter, compact = false }) {
     return React.createElement("form", { className: compact ? "top-search-form" : "card search-card", onSubmit },
         React.createElement("label", { className: compact ? "top-search-label" : undefined },
             "Spot 検索",
@@ -1334,19 +1590,28 @@ function SearchPanel({ query, resultCount, onChange, onSubmit, onClear, compact 
                 type: "search",
                 value: query,
                 onChange: (event) => onChange(event.target.value),
-                placeholder: "スポット名・説明を検索"
+                placeholder: "スポット名・説明、または登録したい地名"
             })
         ),
         compact
-            ? React.createElement("span", { className: "top-search-count", "aria-live": "polite" }, query.trim() ? `${resultCount} 件` : `${resultCount} spots`)
+            ? React.createElement("span", { className: "top-search-count", "aria-live": "polite" }, candidateCount ? `候補 ${candidateCount} 件` : `${resultCount} spots`)
             : React.createElement("p", { className: "meta" },
                 query.trim()
                     ? `検索結果: ${resultCount} 件`
                     : `表示中: ${resultCount} 件`
             ),
         React.createElement("div", { className: compact ? "top-search-actions" : "actions" },
-            React.createElement("button", { type: "submit" }, "検索"),
-            React.createElement("button", { type: "button", className: "secondary", onClick: onClear, disabled: !query.trim() }, "クリア")
+            React.createElement("button", { type: "submit" }, "既存検索"),
+            React.createElement("button", {
+                type: "button", onClick: onFind, disabled: !canRegister || finding || !query.trim() || query.trim().length > 200,
+                title: "ログイン・VRChat表示名登録後に地名を検索できます"
+            }, finding ? "検索中…" : "新規登録"),
+            React.createElement("button", { type: "button", className: "secondary", onClick: onClear, disabled: !query.trim() && !candidateCount && !finding && !hasFilter }, "クリア")
+        ),
+        React.createElement("small", { className: "search-credit" },
+            "新規登録時のみ検索語を Nominatim に送信します。個人情報は入力しないでください。 ",
+            React.createElement("a", { href: "https://www.openstreetmap.org/copyright", target: "_blank", rel: "noopener noreferrer" },
+                "© OpenStreetMap contributors")
         )
     );
 }
@@ -1583,6 +1848,11 @@ async function importKmlSpots(payload) {
     return unwrap(body);
 }
 
+async function exportKmlSpots(payload) {
+    const body = await postJson("/spots/export/kml", payload);
+    return unwrap(body);
+}
+
 async function updateSpot(payload) {
     const body = await postJson("/spots/update", payload);
     return unwrap(body).spot;
@@ -1666,6 +1936,10 @@ export async function postJson(url, payload) {
     });
 
     if (!response.ok) {
+        if (url === "/locations/search") {
+            if (response.status === 429) throw new Error("検索が集中しています。少し待ってから再検索してください。");
+            if (response.status >= 500) throw new Error("現在、候補地を検索できません。地図の右クリックでも登録できます。");
+        }
         const problem = await response.json().catch(() => null);
         throw new Error(problem?.title ?? problem?.detail ?? `${url} failed with ${response.status}`);
     }
@@ -1689,12 +1963,18 @@ function readFileAsBase64(file) {
     });
 }
 
-function roundCoordinate(value) {
-    return Number(value.toFixed(6));
+function downloadText(content, fileName, contentType) {
+    const blob = new Blob([content], { type: contentType });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = fileName;
+    anchor.click();
+    URL.revokeObjectURL(url);
 }
 
 function formatCoordinate(value) {
-    return Number(value).toFixed(6);
+    return roundCoordinate(Number(value)).toFixed(6);
 }
 
 export function formatAreaName(areaCode, areas) {

@@ -372,8 +372,10 @@ label {
 .map-legend {
     position: absolute;
     z-index: 500;
-    top: 16px;
-    right: 16px;
+    top: auto;
+    right: auto;
+    bottom: 18px;
+    left: 16px;
     display: grid;
     gap: 6px;
     border: 1px solid var(--line);
@@ -732,9 +734,73 @@ button.collapsible-form-heading:focus-visible {
         rgba(255, 255, 255, 0.58);
 }
 
+.kml-transfer-panel {
+    gap: 0;
+}
+
+.kml-transfer-panel > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    color: var(--accent-strong);
+    font-size: 1.08rem;
+    font-weight: 800;
+    list-style: none;
+}
+
+.kml-transfer-panel > summary::-webkit-details-marker {
+    display: none;
+}
+
+.kml-transfer-panel > summary::after {
+    content: "＋";
+    font-size: 1.2rem;
+}
+
+.kml-transfer-panel[open] > summary::after {
+    content: "−";
+}
+
+.kml-transfer-content {
+    display: grid;
+    gap: 12px;
+    padding-top: 12px;
+}
+
 .kml-preview {
     display: grid;
     gap: 10px;
+}
+
+.kml-transfer-section {
+    display: grid;
+    gap: 10px;
+    border-top: 1px solid var(--line);
+    padding-top: 14px;
+}
+
+.kml-transfer-section h4 {
+    margin: 0;
+}
+
+.kml-export-list {
+    display: grid;
+    gap: 7px;
+    max-height: 240px;
+    overflow: auto;
+    padding: 2px;
+}
+
+.kml-choice,
+.kml-candidate {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+}
+
+.kml-candidate > span {
+    min-width: 0;
 }
 
 .warning-list {
@@ -1494,6 +1560,7 @@ body[data-app="portal"] {
     .side-panel {
         min-height: 560px;
     }
+
 }
 
 @media (max-width: 560px) {
@@ -1570,8 +1637,9 @@ body[data-app="portal"] {
 
     .map-legend {
         top: auto;
-        right: 10px;
-        bottom: 66px;
+        right: auto;
+        bottom: 12px;
+        left: 10px;
     }
 
     .map-location-button {
@@ -1634,4 +1702,36 @@ body[data-app="portal"] {
         width: 100%;
         height: 150px;
     }
+}
+
+.search-credit {
+    grid-column: 1 / -1;
+    font-size: .76rem;
+    line-height: 1.5;
+    color: #41564c;
+}
+.search-credit a { color: #165548; text-decoration: underline; }
+.candidate-pin { background: #c3232d; color: white; }
+.candidate-pin b { display: block; text-align: center; line-height: 22px; transform: rotate(45deg); }
+.candidate-list { padding-left: 2rem; margin: 0; }
+.candidate-list li::marker { color: #b01926; font-weight: bold; }
+.candidate-list button {
+    text-align: left;
+    overflow-wrap: anywhere;
+    width: 100%;
+    margin-bottom: 6px;
+    background: #fff;
+    border: 1px solid var(--line);
+    color: #20392c;
+}
+.candidate-list button:hover { background: #fff0eb; }
+.top-search-actions button { white-space: nowrap; }
+@media (max-width: 1100px) {
+    .top-menu { flex-wrap: wrap; }
+    .top-search-form { order: 1; flex: 0 0 100%; max-width: none; }
+}
+@media (max-width: 660px) {
+    .top-search-form { grid-template-columns: minmax(0, 1fr) auto; flex: 0 0 auto; width: 100%; }
+    .top-search-actions { grid-column: 1 / -1; gap: 4px; flex-wrap: wrap; }
+    .top-search-actions button { flex: 1; padding-inline: 6px; }
 }
