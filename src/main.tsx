@@ -4,9 +4,11 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { toggleFormPanel, type FormPanel } from "./collapsible-panels";
 import { createSpotIcon, getCurrentPosition } from "./map-ui";
-import { GsiSeamlessPhotoUrl, MapZoomOptions } from "./map-controls";
+import { GsiSeamlessPhotoUrl, MapZoomOptions, roundCoordinate } from "./map-controls";
 import { getSpotCategoryKey, groupSpotsByArea } from "./spot-regions";
 import { getConfirmations, getDefaultSelectedSourceIndexes } from "./kml-transfer";
+
+type LocationCandidate = { name: string; displayName: string; latitude: number; longitude: number };
 
 type SelectSpotOptions = {
     updateUrl?: boolean;
@@ -38,6 +40,9 @@ function App() {
     const [isSaving, setIsSaving] = useState(false);
     const [isMapBrandVisible, setIsMapBrandVisible] = useState(true);
     const [isLocating, setIsLocating] = useState(false);
+    const [candidates, setCandidates] = useState<LocationCandidate[]>([]);
+    const [finding, setFinding] = useState(false);
+    const searchVersion = useRef(0);
     const spotCount = spots.length;
     const registrantName = getUserDisplayName(currentUser);
 
@@ -86,6 +91,7 @@ function App() {
                 return;
             }
 
+            clearCandidates();
             const lat = roundCoordinate(event.latlng.lat);
             const lng = roundCoordinate(event.latlng.lng);
             clearLinkedSpotId();
@@ -133,6 +139,25 @@ function App() {
         }
     }, [spots]);
 
+    useEffect(() => {
+        const map = mapRef.current;
+        if (!map || !candidates.length) return;
+        const layer = L.layerGroup().addTo(map);
+        candidates.forEach((candidate, index) => {
+            L.marker([candidate.latitude, candidate.longitude], {
+                title: candidate.displayName,
+                alt: candidate.displayName,
+                zIndexOffset: 1000,
+                icon: L.divIcon({
+                    className: "spot-div-icon",
+                    html: `<span class="spot-pin candidate-pin"><b>${index + 1}</b></span>`,
+                    iconSize: [30, 38], iconAnchor: [15, 36]
+                })
+            }).addTo(layer).on("click", () => chooseCandidate(candidate));
+        });
+        return () => { layer.remove(); };
+    }, [candidates]);
+
     const panelTitle = useMemo(() => {
         if (screen === "profile") {
             return "プロフィール設定";
@@ -146,8 +171,8 @@ function App() {
             return selectedSpot.name;
         }
 
-        return "Spot 詳細";
-    }, [draft, screen, selectedSpot]);
+        return candidates.length ? "登録候補" : "Spot 詳細";
+    }, [draft, screen, selectedSpot, candidates]);
 
     async function loadInitialMapState() {
         setMessage("");
@@ -172,11 +197,12 @@ function App() {
 
     async function refreshSpots() {
         setMessage("");
-        const loaded = await loadSpots(searchQuery);
+        const loaded = await loadSpots(submittedSearchQuery);
         setSpots(loaded);
     }
 
     async function selectSpot(spot, options: SelectSpotOptions = {}) {
+        clearCandidates();
         const shouldUpdateUrl = options.updateUrl ?? true;
         const shouldCenter = options.center ?? true;
         const nextScreen = options.screen ?? "map";
@@ -212,6 +238,7 @@ function App() {
             return;
         }
 
+        const version = searchVersion.current;
         setIsLocating(true);
         if (showError) {
             setMessage("");
@@ -219,6 +246,7 @@ function App() {
 
         try {
             const position = await getCurrentPosition();
+            if (version !== searchVersion.current) return;
             centerMap([position.coords.latitude, position.coords.longitude], 13);
         } catch (error) {
             // 初期表示の位置情報は任意。明示ボタンで要求された場合だけ理由を通知します。
@@ -261,7 +289,7 @@ function App() {
     }
 
     async function reloadAfterSpotMutation(spotId) {
-        const loaded = await loadSpots(searchQuery);
+        const loaded = await loadSpots(submittedSearchQuery);
         setSpots(loaded);
 
         if (spotId) {
@@ -295,12 +323,12 @@ function App() {
         try {
             const created = await createSpot({
                 name: draft.name,
-                latitude: Number(draft.latitude),
-                longitude: Number(draft.longitude),
+                latitude: roundCoordinate(Number(draft.latitude)),
+                longitude: roundCoordinate(Number(draft.longitude)),
                 areaCode: Number(draft.areaCode),
                 description: draft.description
             });
-            const loaded = await loadSpots(searchQuery);
+            const loaded = await loadSpots(submittedSearchQuery);
             setSpots(loaded);
             setDraft(null);
             setSelectedSpot(created);
@@ -312,7 +340,68 @@ function App() {
         }
     }
 
+    function clearCandidates() {
+        searchVersion.current++;
+        setCandidates([]);
+        setFinding(false);
+    }
+
+    function chooseCandidate(candidate: LocationCandidate) {
+        if (!currentUserRef.current?.hasVRChatDisplayName) return;
+        clearCandidates();
+        clearLinkedSpotId();
+        setSelectedSpot(null);
+        setSelectedDetails(null);
+        setScreen("map");
+        centerMap([candidate.latitude, candidate.longitude], 17);
+        setDraft({
+            name: candidate.name, description: "", areaCode: "",
+            latitude: roundCoordinate(candidate.latitude),
+            longitude: roundCoordinate(candidate.longitude)
+        });
+        setMessage("登録前に位置と都道府県・地域を確認してください。");
+    }
+
+    async function findCandidates() {
+        const query = searchQuery.trim();
+        if (!query || finding || !currentUser?.hasVRChatDisplayName) return;
+        clearCandidates();
+        const version = searchVersion.current;
+        setFinding(true);
+        setMessage("");
+        setScreen("map");
+        setIsMapBrandVisible(false);
+        try {
+            const [body, allSpots] = await Promise.all([
+                postJson("/locations/search", { query }),
+                submittedSearchQuery ? loadSpots() : Promise.resolve(null)
+            ]);
+            if (version !== searchVersion.current) return;
+            const results: LocationCandidate[] = unwrap(body).candidates;
+            if (allSpots) setSpots(allSpots);
+            setSubmittedSearchQuery("");
+            setSelectedSpot(null);
+            setSelectedDetails(null);
+            clearLinkedSpotId();
+            setCandidates(results);
+            if (results.length) {
+                mapRef.current?.fitBounds(results.map(c => [c.latitude, c.longitude]), {
+                    padding: [42, 60], maxZoom: 17
+                });
+                setMessage("赤いピンまたは一覧から登録する位置を選んでください。");
+            } else {
+                setMessage("候補地が見つかりません。市区町村名を加えて検索するか、地図を右クリックしてください。");
+            }
+        } catch (error) {
+            if (version === searchVersion.current) setMessage(error.message);
+        } finally {
+            if (version === searchVersion.current) setFinding(false);
+        }
+    }
+
     async function searchSpots(event) {
+        clearCandidates();
+        const version = searchVersion.current;
         event.preventDefault();
         setMessage("");
         setDraft(null);
@@ -322,6 +411,7 @@ function App() {
 
         try {
             const loaded = await loadSpots(searchQuery);
+            if (version !== searchVersion.current) return;
             setSpots(loaded);
             setSubmittedSearchQuery(searchQuery.trim());
             if (searchQuery.trim() && loaded.length === 0) {
@@ -333,6 +423,8 @@ function App() {
     }
 
     async function clearSearch() {
+        clearCandidates();
+        const version = searchVersion.current;
         setSearchQuery("");
         setMessage("");
         setDraft(null);
@@ -341,7 +433,9 @@ function App() {
         clearLinkedSpotId();
 
         try {
-            setSpots(await loadSpots());
+            const loaded = await loadSpots();
+            if (version !== searchVersion.current) return;
+            setSpots(loaded);
             setSubmittedSearchQuery("");
         } catch (error) {
             setMessage(error.message);
@@ -349,6 +443,7 @@ function App() {
     }
 
     async function logout() {
+        clearCandidates();
         setMessage("");
 
         try {
@@ -363,6 +458,7 @@ function App() {
     }
 
     function openProfileScreen() {
+        clearCandidates();
         if (!currentUser) {
             return;
         }
@@ -381,7 +477,18 @@ function App() {
             React.createElement(SearchPanel, {
                 query: searchQuery,
                 resultCount: spotCount,
-                onChange: setSearchQuery,
+                onChange: value => {
+                    if (finding || candidates.length) {
+                        clearCandidates();
+                        setMessage("");
+                    }
+                    setSearchQuery(value);
+                },
+                onFind: findCandidates,
+                canRegister: Boolean(currentUser?.hasVRChatDisplayName) && !draft,
+                finding,
+                candidateCount: candidates.length,
+                hasFilter: Boolean(submittedSearchQuery),
                 onSubmit: searchSpots,
                 onClear: clearSearch,
                 compact: true
@@ -529,7 +636,14 @@ function App() {
                     onSpotDeleted: clearDeletedSpot,
                     onMessage: setMessage
                 }) : null,
-                screen !== "profile" && !draft && !selectedSpot ? React.createElement(EmptyState, {
+                candidates.length > 0 ? React.createElement("ol", { className: "candidate-list" },
+                    candidates.map((candidate, index) => React.createElement("li", { key: index },
+                        React.createElement("button", {
+                            type: "button", onClick: () => chooseCandidate(candidate)
+                        }, candidate.displayName)
+                    ))
+                ) : null,
+                screen !== "profile" && !draft && !selectedSpot && !candidates.length ? React.createElement(EmptyState, {
                     onReload: refreshSpots,
                     currentUser,
                     onOpenProfile: openProfileScreen
@@ -818,6 +932,12 @@ export function KmlTransferPanel({ areas, spots, currentUser, onImported, onMess
 
 function SpotForm({ draft, areas, isSaving, onChange, onUseMapCenter = null, onSubmit, onCancel, submitLabel = "Spot を登録" }) {
     const update = (key) => (event) => onChange({ ...draft, [key]: event.target.value });
+    const roundOnBlur = (key: "latitude" | "longitude") => (event: React.FocusEvent<HTMLInputElement>) => {
+        const input = event.currentTarget;
+        if (input.value && input.validity.valid) {
+            onChange({ ...draft, [key]: roundCoordinate(input.valueAsNumber) });
+        }
+    };
     const selectedAreaCode = Number(draft.areaCode);
     const hasSelectedArea = areas.some((area) => area.areaCode === selectedAreaCode);
 
@@ -847,11 +967,12 @@ function SpotForm({ draft, areas, isSaving, onChange, onUseMapCenter = null, onS
                 "緯度",
                 React.createElement("input", {
                     type: "number",
-                    step: "0.000001",
+                    step: "any",
                     min: "-90",
                     max: "90",
                     value: draft.latitude,
                     onChange: update("latitude"),
+                    onBlur: roundOnBlur("latitude"),
                     required: true
                 })
             ),
@@ -859,11 +980,12 @@ function SpotForm({ draft, areas, isSaving, onChange, onUseMapCenter = null, onS
                 "経度",
                 React.createElement("input", {
                     type: "number",
-                    step: "0.000001",
+                    step: "any",
                     min: "-180",
                     max: "180",
                     value: draft.longitude,
                     onChange: update("longitude"),
+                    onBlur: roundOnBlur("longitude"),
                     required: true
                 })
             )
@@ -875,7 +997,7 @@ function SpotForm({ draft, areas, isSaving, onChange, onUseMapCenter = null, onS
                 onChange: update("areaCode"),
                 required: true
             },
-                !hasSelectedArea
+                draft.areaCode === "" ? React.createElement("option", { value: "", disabled: true }, "地域を選択してください") : !hasSelectedArea
                     ? React.createElement("option", { value: draft.areaCode }, formatAreaName(draft.areaCode, areas))
                     : null,
                 areas.map((area) => React.createElement("option", { key: area.areaCode, value: area.areaCode }, area.areaName))
@@ -1194,8 +1316,8 @@ function AdminSpotEditor({ spot, areas, canDelete, onChanged, onDeleted, onSaved
             const updated = await updateSpot({
                 id: spot.id,
                 name: draft.name,
-                latitude: Number(draft.latitude),
-                longitude: Number(draft.longitude),
+                latitude: roundCoordinate(Number(draft.latitude)),
+                longitude: roundCoordinate(Number(draft.longitude)),
                 areaCode: Number(draft.areaCode),
                 description: draft.description
             });
@@ -1460,7 +1582,7 @@ function CommentFields({ value, onChange }) {
     );
 }
 
-function SearchPanel({ query, resultCount, onChange, onSubmit, onClear, compact = false }) {
+function SearchPanel({ query, resultCount, onChange, onSubmit, onClear, onFind, canRegister, finding, candidateCount, hasFilter, compact = false }) {
     return React.createElement("form", { className: compact ? "top-search-form" : "card search-card", onSubmit },
         React.createElement("label", { className: compact ? "top-search-label" : undefined },
             "Spot 検索",
@@ -1468,19 +1590,28 @@ function SearchPanel({ query, resultCount, onChange, onSubmit, onClear, compact 
                 type: "search",
                 value: query,
                 onChange: (event) => onChange(event.target.value),
-                placeholder: "スポット名・説明を検索"
+                placeholder: "スポット名・説明、または登録したい地名"
             })
         ),
         compact
-            ? React.createElement("span", { className: "top-search-count", "aria-live": "polite" }, query.trim() ? `${resultCount} 件` : `${resultCount} spots`)
+            ? React.createElement("span", { className: "top-search-count", "aria-live": "polite" }, candidateCount ? `候補 ${candidateCount} 件` : `${resultCount} spots`)
             : React.createElement("p", { className: "meta" },
                 query.trim()
                     ? `検索結果: ${resultCount} 件`
                     : `表示中: ${resultCount} 件`
             ),
         React.createElement("div", { className: compact ? "top-search-actions" : "actions" },
-            React.createElement("button", { type: "submit" }, "検索"),
-            React.createElement("button", { type: "button", className: "secondary", onClick: onClear, disabled: !query.trim() }, "クリア")
+            React.createElement("button", { type: "submit" }, "既存検索"),
+            React.createElement("button", {
+                type: "button", onClick: onFind, disabled: !canRegister || finding || !query.trim() || query.trim().length > 200,
+                title: "ログイン・VRChat表示名登録後に地名を検索できます"
+            }, finding ? "検索中…" : "新規登録"),
+            React.createElement("button", { type: "button", className: "secondary", onClick: onClear, disabled: !query.trim() && !candidateCount && !finding && !hasFilter }, "クリア")
+        ),
+        React.createElement("small", { className: "search-credit" },
+            "新規登録時のみ検索語を Nominatim に送信します。個人情報は入力しないでください。 ",
+            React.createElement("a", { href: "https://www.openstreetmap.org/copyright", target: "_blank", rel: "noopener noreferrer" },
+                "© OpenStreetMap contributors")
         )
     );
 }
@@ -1805,6 +1936,10 @@ export async function postJson(url, payload) {
     });
 
     if (!response.ok) {
+        if (url === "/locations/search") {
+            if (response.status === 429) throw new Error("検索が集中しています。少し待ってから再検索してください。");
+            if (response.status >= 500) throw new Error("現在、候補地を検索できません。地図の右クリックでも登録できます。");
+        }
         const problem = await response.json().catch(() => null);
         throw new Error(problem?.title ?? problem?.detail ?? `${url} failed with ${response.status}`);
     }
@@ -1838,12 +1973,8 @@ function downloadText(content, fileName, contentType) {
     URL.revokeObjectURL(url);
 }
 
-function roundCoordinate(value) {
-    return Number(value.toFixed(6));
-}
-
 function formatCoordinate(value) {
-    return Number(value).toFixed(6);
+    return roundCoordinate(Number(value)).toFixed(6);
 }
 
 export function formatAreaName(areaCode, areas) {

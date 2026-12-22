@@ -6,3 +6,13 @@ export const MapZoomOptions = {
 };
 
 export const GsiSeamlessPhotoUrl = "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg";
+
+const coordinateFormatter = new Intl.NumberFormat("en-US", {
+    useGrouping: false,
+    maximumFractionDigits: 6
+});
+
+export function roundCoordinate(value: number): number {
+    const rounded = Number(coordinateFormatter.format(value));
+    return rounded === 0 ? 0 : rounded;
+}

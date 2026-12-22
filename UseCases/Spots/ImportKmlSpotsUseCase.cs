@@ -80,7 +80,7 @@ public sealed class ImportKmlSpotsUseCase(
         {
             var spot = new Spot(
                 Guid.NewGuid(),
-                actor.DiscordUserId,
+                actor!.DiscordUserId,
                 item.Name.Trim(),
                 item.Latitude,
                 item.Longitude,

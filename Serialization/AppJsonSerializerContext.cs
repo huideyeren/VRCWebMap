@@ -31,6 +31,8 @@ namespace VrcWebMap.Backend.Serialization;
 [JsonSerializable(typeof(DiscordUser[]))]
 [JsonSerializable(typeof(ListAreas.Request), TypeInfoPropertyName = "ListAreasRequest")]
 [JsonSerializable(typeof(ListAreas.Response), TypeInfoPropertyName = "ListAreasResponse")]
+    [JsonSerializable(typeof(SearchLocationCandidates.Request), TypeInfoPropertyName = "SearchLocationCandidatesRequest")]
+    [JsonSerializable(typeof(SearchLocationCandidates.Response), TypeInfoPropertyName = "SearchLocationCandidatesResponse")]
     [JsonSerializable(typeof(ListSpots.Request), TypeInfoPropertyName = "ListSpotsRequest")]
     [JsonSerializable(typeof(ListSpots.Response), TypeInfoPropertyName = "ListSpotsResponse")]
     [JsonSerializable(typeof(SpotData), TypeInfoPropertyName = "SpotData")]

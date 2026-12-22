@@ -16,6 +16,10 @@ public static class SpotsEndpoints
     /// <returns>登録後のエンドポイントルートビルダーです。</returns>
     public static IEndpointRouteBuilder MapSpots(this IEndpointRouteBuilder endpoints)
     {
+        endpoints.MapKawaPost<SearchLocationCandidatesUseCase>("/locations/search")
+            .WithName("SearchLocationCandidates")
+            .WithContractOpenApi<SearchLocationCandidates.Request, SearchLocationCandidates.Response>()
+            .RequireAuthorization();
         endpoints.MapKawaPost<ListSpotsUseCase>("/spots/list")
             .WithName("ListSpots")
             .WithContractOpenApi<ListSpots.Request, ListSpots.Response>();

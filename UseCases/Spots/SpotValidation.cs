@@ -41,12 +41,12 @@ internal static class SpotValidation
             return new KawaError(KawaErrorKind.Validation, "説明は必須です。");
         }
 
-        if (latitude is < -90 or > 90)
+        if (!double.IsFinite(latitude) || latitude is < -90 or > 90)
         {
             return new KawaError(KawaErrorKind.Validation, "緯度は -90 から 90 の範囲で指定してください。");
         }
 
-        if (longitude is < -180 or > 180)
+        if (!double.IsFinite(longitude) || longitude is < -180 or > 180)
         {
             return new KawaError(KawaErrorKind.Validation, "経度は -180 から 180 の範囲で指定してください。");
         }

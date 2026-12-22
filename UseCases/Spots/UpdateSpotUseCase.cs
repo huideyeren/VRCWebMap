@@ -68,8 +68,8 @@ public sealed class UpdateSpotUseCase(
             request.Id,
             existing.RegisteredByUserId,
             request.Name.Trim(),
-            request.Latitude,
-            request.Longitude,
+            SpotCoordinate.Round(request.Latitude),
+            SpotCoordinate.Round(request.Longitude),
             request.AreaCode,
             request.Description.Trim());
 

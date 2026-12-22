@@ -308,7 +308,7 @@ public sealed class KmlImportUseCaseTests
               <name>井の頭公園駅</name>
               <description><![CDATA[<p>VRChatの聖地</p>]]></description>
               <Point>
-                <coordinates>139.582739,35.697484,0</coordinates>
+                <coordinates>139.5827385,35.69748449,0</coordinates>
               </Point>
             </Placemark>
           </Document>
