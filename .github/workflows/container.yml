@@ -60,3 +60,7 @@ jobs:
           docker buildx imagetools create -t "$ref" "$IMAGE:sha-$GITHUB_SHA-amd64" "$IMAGE:sha-$GITHUB_SHA-arm64"
           docker buildx imagetools inspect --raw "$ref" | jq -e '
             [.manifests[].platform | select(.os == "linux") | .architecture] | sort == ["amd64","arm64"]'
+          docker buildx imagetools create -t "$IMAGE:latest" "$ref"
+          docker buildx imagetools inspect --raw "$ref" > "$RUNNER_TEMP/version.json"
+          docker buildx imagetools inspect --raw "$IMAGE:latest" > "$RUNNER_TEMP/latest.json"
+          cmp "$RUNNER_TEMP/version.json" "$RUNNER_TEMP/latest.json"
