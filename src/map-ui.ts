@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import L from "leaflet";
 
 export type MarkerKind = "world" | "place" | "default";
@@ -27,7 +28,7 @@ export function createSpotIcon(spot) {
 
 export function getCurrentPosition(): Promise<GeolocationPosition> {
     if (!navigator.geolocation) {
-        return Promise.reject(new Error("このブラウザーは位置情報に対応していません。"));
+        return Promise.reject(new Error(t("このブラウザーは位置情報に対応していません。")));
     }
 
     return new Promise((resolve, reject) => {
@@ -35,16 +36,16 @@ export function getCurrentPosition(): Promise<GeolocationPosition> {
             resolve,
             (error) => {
                 if (error.code === error.PERMISSION_DENIED) {
-                    reject(new Error("現在地へ戻るには、ブラウザーの位置情報を許可してください。"));
+                    reject(new Error(t("現在地へ戻るには、ブラウザーの位置情報を許可してください。")));
                     return;
                 }
 
                 if (error.code === error.TIMEOUT) {
-                    reject(new Error("現在地を取得できませんでした。少し待ってから再試行してください。"));
+                    reject(new Error(t("現在地を取得できませんでした。少し待ってから再試行してください。")));
                     return;
                 }
 
-                reject(new Error("現在地を取得できませんでした。"));
+                reject(new Error(t("現在地を取得できませんでした。")));
             },
             {
                 enableHighAccuracy: false,

@@ -23,6 +23,12 @@ public sealed class ListAreasUseCaseTests
         Assert.Equal("関東", tokyo.CategoryName);
         Assert.Equal(2, tokyo.CategoryOrder);
 
+        var ocean = Assert.Single(result.Value.Areas, area => area.AreaCode == 108);
+        Assert.Equal("海洋", ocean.AreaName);
+        Assert.Equal(AreaCategory.Ocean, ocean.Category);
+        Assert.Equal("海洋", ocean.CategoryName);
+        Assert.Equal(15, ocean.CategoryOrder);
+
         var mie = Assert.Single(
             result.Value.Areas,
             area => area.AreaCode == AreaCodes.Japan.Mie);

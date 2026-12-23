@@ -12,6 +12,74 @@ namespace VrcWebMap.Backend.Tests.UseCases.Spots;
 public sealed class KmlImportUseCaseTests
 {
     [Fact]
+    public async Task NullIsland_RequiresExplicitSelectionAndKeepsOceanAfterRepair()
+    {
+        var repo = new FakeSpotRepository();
+        var actor = Writer("admin", true);
+        var map = TestMap();
+        var file = ToBase64("<kml><Placemark><name>ヌル島</name><Point><coordinates>0,0</coordinates></Point></Placemark></kml>");
+        const int ocean = AreaCodes.Overseas.Ocean;
+        var preview = await new PreviewKmlImportUseCase(repo, actor, map)
+            .ExecuteAsync(new("ocean.kml", file, ocean));
+        var item = Assert.Single(preview.Value!.Items);
+        Assert.False(item.IsSelectedByDefault);
+        Assert.Equal(ocean, item.AreaCode);
+
+        var imported = await new ImportKmlSpotsUseCase(repo,
+            FakeDiscordUserRepository.WithVRChatDisplayName("admin", "Admin"), actor, map)
+            .ExecuteAsync(new("ocean.kml", file, ocean, [item.SourceIndex], []));
+        Assert.Equal(ocean, Assert.Single(imported.Value!.Spots).AreaCode);
+        var repair = await new ReassignSpotAreasUseCase(repo, actor, map).ExecuteAsync(new());
+        Assert.Empty(repair.Value!.Candidates);
+        Assert.Equal(ocean, Assert.Single(repo.List()).AreaCode);
+    }
+
+    [Fact]
+    public async Task Import_UsesSameResolvedAreaAsPreviewAndFlagsFallback()
+    {
+        var repo = new FakeSpotRepository();
+        var actor = Writer("general-user", false);
+        var map = TestMap();
+        var file = ToBase64(SampleKml());
+        var preview = await new PreviewKmlImportUseCase(repo, actor, map)
+            .ExecuteAsync(new("test.kml", file, 13));
+        var candidate = Assert.Single(preview.Value!.Items);
+        Assert.Equal(14, candidate.AreaCode);
+        Assert.True(candidate.IsSelectedByDefault);
+        var fallback = await new PreviewKmlImportUseCase(repo, actor, map)
+            .ExecuteAsync(new("test.kml", ToBase64(SampleKml().Replace("139.58", "141.58")), 13));
+        var unknown = Assert.Single(fallback.Value!.Items);
+        Assert.False(unknown.IsSelectedByDefault);
+        Assert.Equal(13, unknown.AreaCode);
+        var result = await new ImportKmlSpotsUseCase(repo,
+            FakeDiscordUserRepository.WithVRChatDisplayName("general-user", "General"), actor, map)
+            .ExecuteAsync(new("test.kml", file, 13, [0], []));
+        Assert.Equal(14, Assert.Single(result.Value!.Spots).AreaCode);
+    }
+
+    private static AreaBoundaries TestMap() => new(new MemoryStream(
+        "[[14,[[[139,35],[140,35],[140,36],[139,36],[139,35]],[[139.1,35.1],[139.2,35.1],[139.2,35.2],[139.1,35.2],[139.1,35.1]]]]]"u8.ToArray()));
+
+    [Fact]
+    public async Task AreaRepair_RequiresAdminAndExactSelection()
+    {
+        var map = TestMap();
+        Assert.Null(map.Resolve(35.15, 139.15));
+        Assert.Null(map.Resolve(35, 139.5));
+        var spot = new Spot(Guid.NewGuid(), "owner", "駅", 35.5, 139.5, 13, "出典KML: test");
+        var repo = new FakeSpotRepository(spot);
+        var useCase = new ReassignSpotAreasUseCase(repo, Writer("admin", true), map);
+        var change = Assert.Single((await useCase.ExecuteAsync(new())).Value!.Candidates);
+        Assert.False((await new ReassignSpotAreasUseCase(repo, Writer("user", false), map)
+            .ExecuteAsync(new([change]))).IsSuccess);
+        Assert.Equal(1, (await useCase.ExecuteAsync(new([change with { NewAreaCode = 27 }]))).Value!.Skipped);
+        Assert.Equal(spot, Assert.Single(repo.List()));
+        Assert.Equal(1, (await useCase.ExecuteAsync(new([change]))).Value!.Updated);
+        Assert.Equal(spot with { AreaCode = 14 }, Assert.Single(repo.List()));
+        Assert.Empty((await useCase.ExecuteAsync(new())).Value!.Candidates);
+    }
+
+    [Fact]
     public void FindNearDuplicates_AtExactlyFiftyMeters_ReturnsExistingSpot()
     {
         var candidate = new PreviewKmlImport.KmlImportSpotCandidate(
@@ -160,6 +228,8 @@ public sealed class KmlImportUseCaseTests
 
         Assert.True(result.IsSuccess);
         var spot = Assert.Single(result.Value!.Spots);
+        Assert.NotNull(spot.RegisteredAt);
+        Assert.Equal(spot.RegisteredAt, Assert.Single(repository.SavedSpots).RegisteredAt);
         Assert.Equal("General", spot.RegisteredByDisplayName);
         Assert.True(spot.CanEdit);
         Assert.Equal("井の頭公園駅", spot.Name);

@@ -35,7 +35,8 @@ public static class AreaCategoryDisplayNames
         new(AreaCategory.Oceania, "オセアニア", 11),
         new(AreaCategory.NorthAmerica, "北アメリカ", 12),
         new(AreaCategory.SouthAmerica, "南アメリカ", 13),
-        new(AreaCategory.Antarctica, "南極", 14)
+        new(AreaCategory.Antarctica, "南極", 14),
+        new(AreaCategory.Ocean, "海洋", 15)
     ];
 
     /// <summary>

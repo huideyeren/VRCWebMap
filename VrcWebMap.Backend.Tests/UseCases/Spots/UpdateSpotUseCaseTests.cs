@@ -12,7 +12,7 @@ public sealed class UpdateSpotUseCaseTests
     [Fact]
     public async Task ExecuteAsync_ExistingSpot_UpdatesSpot()
     {
-        var existing = new Spot(Guid.NewGuid(), "owner-user", "古い名前", 35, 139, AreaCodes.Japan.Tokyo, "古い説明");
+        var existing = new Spot(Guid.NewGuid(), "owner-user", "古い名前", 35, 139, AreaCodes.Japan.Tokyo, "古い説明", DateTimeOffset.UnixEpoch);
         var repository = new FakeSpotRepository(existing);
         var useCase = CreateUseCase(repository, "owner-user");
         var request = new UpdateSpot.Request(
@@ -28,6 +28,7 @@ public sealed class UpdateSpotUseCaseTests
         Assert.True(result.IsSuccess);
         Assert.NotNull(result.Value);
         Assert.Equal(existing.Id, result.Value.Spot.Id);
+        Assert.Equal(DateTimeOffset.UnixEpoch, result.Value.Spot.RegisteredAt);
         Assert.Equal("Owner", result.Value.Spot.RegisteredByDisplayName);
         Assert.True(result.Value.Spot.CanEdit);
         Assert.Equal("新しい名前", result.Value.Spot.Name);

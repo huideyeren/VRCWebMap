@@ -72,5 +72,6 @@ public static class AreaCodes
         public const int NorthAmerica = 105;
         public const int SouthAmerica = 106;
         public const int Antarctica = 107;
+        public const int Ocean = 108;
     }
 }

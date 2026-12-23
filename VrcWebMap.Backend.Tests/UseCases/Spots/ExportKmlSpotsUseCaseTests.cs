@@ -10,6 +10,24 @@ namespace VrcWebMap.Backend.Tests.UseCases.Spots;
 public sealed class ExportKmlSpotsUseCaseTests
 {
     [Fact]
+    public async Task Export_UsesJapanTimeForPeopleAndUtcForExtendedData()
+    {
+        var time = new DateTimeOffset(2026, 12, 24, 15, 1, 2, TimeSpan.Zero);
+        var spot = new Spot(Guid.NewGuid(), "owner-user", "公園", 35, 139, 13, "説明", time);
+        var useCase = new ExportKmlSpotsUseCase(new FakeSpotRepository(spot),
+            FakeDiscordUserRepository.WithVRChatDisplayName("owner-user", "Karina"),
+            new AppOptions { PublicBaseUrl = "https://maps.example.test" });
+
+        var result = await useCase.ExecuteAsync(new ExportKmlSpots.Request([spot.Id]));
+        var doc = XDocument.Parse(result.Value!.Content);
+        XNamespace ns = "http://www.opengis.net/kml/2.2";
+        var point = Assert.Single(doc.Descendants(ns + "Placemark"));
+        Assert.Contains("登録日時: 2026-12-25 00:01:02 JST", point.Element(ns + "description")!.Value);
+        var field = point.Descendants(ns + "Data").Single(x => (string?)x.Attribute("name") == "vrcwebmap:registeredAt");
+        Assert.Equal("2026-12-24T15:01:02Z", field.Element(ns + "value")!.Value);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_SelectedSpot_ExportsProvenanceAndDirectLink()
     {
         var spot = new Spot(Guid.NewGuid(), "owner-user", "井の頭公園駅", 35.697484, 139.582739, AreaCodes.Japan.Tokyo, "VRChatの聖地");
@@ -22,6 +40,8 @@ public sealed class ExportKmlSpotsUseCaseTests
 
         Assert.True(result.IsSuccess);
         Assert.Contains("出典: VRC Web Map", result.Value!.Content);
+        Assert.Contains("登録日時: 不明", result.Value.Content);
+        Assert.DoesNotContain("vrcwebmap:registeredAt", result.Value.Content);
         Assert.Contains("登録者: Karina", result.Value.Content);
         Assert.Contains($"https://maps.example.test/?spotId={spot.Id}", result.Value.Content);
         Assert.Contains(spot.Id.ToString(), result.Value.Content);

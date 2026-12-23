@@ -1,3 +1,5 @@
+import { t } from "./i18n";
+import { LanguageSwitch, useLocale } from "./language-switch";
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { loadCurrentUser, postJson, unwrap } from "./main";
@@ -23,6 +25,7 @@ const downloadJson = (content, fileName) => {
 const readTextFile = (file) => file.text();
 
 function PortalApp() {
+    useLocale();
     const [currentUser, setCurrentUser] = useState(null);
     const [isLoaded, setIsLoaded] = useState(false);
     const [categories, setCategories] = useState([]);
@@ -72,12 +75,12 @@ function PortalApp() {
         await run(async () => {
             const body = await postJson("/portal/world-data", {});
             downloadJson(JSON.stringify(unwrap(body), null, 2), "WorldData.json");
-        }, "現在の公開範囲でWorldData.jsonを作成しました。", false);
+        }, t("現在の公開範囲でWorldData.jsonを作成しました。"), false);
     }
 
     async function mergeAndDownload() {
         if (!selectedFile) {
-            setMessage("マージ元の.jsonファイルを選択してください。");
+            setMessage(t("マージ元の.jsonファイルを選択してください。"));
             return;
         }
 
@@ -85,7 +88,7 @@ function PortalApp() {
             const existingJson = await readTextFile(selectedFile);
             const body = await postJson("/portal/world-data/merge", { existingJson });
             downloadJson(unwrap(body).mergedJson, "WorldData.merged.json");
-        }, "カテゴリとロールを末尾へ追加したJSONを作成しました。", false);
+        }, t("カテゴリとロールを末尾へ追加したJSONを作成しました。"), false);
 
         if (succeeded) {
             setSelectedFile(null);
@@ -97,16 +100,17 @@ function PortalApp() {
         <div className="portal-console">
             <header className="portal-header">
                 <div>
-                    <p className="eyebrow">VRC Web Map / Portal routing desk</p>
+                    <p className="eyebrow">VRC Web Map / {t("ポータル管理")}</p>
                     <h1>Portal JSON</h1>
                     <p className="meta">
-                        WPPLS用データの出力と、地図に属さないワールドのカテゴリ管理。
+                        {t("WPPLS用データの出力と、地図に属さないワールドのカテゴリ管理。")}
                     </p>
                 </div>
                 <div className="actions">
-                    <a className="menu-button secondary" href="/">地図へ戻る</a>
+                    <LanguageSwitch />
+                    <a className="menu-button secondary" href="/">{t("地図へ戻る")}</a>
                     {!currentUser
-                        ? <a className="menu-button" href="/auth/discord/login">Discordでログイン</a>
+                        ? <a className="menu-button" href="/auth/discord/login">{t("Discordでログイン")}</a>
                         : <span className="user-chip">{currentUser.vrChatDisplayName ?? currentUser.displayName ?? currentUser.username}</span>}
                 </div>
             </header>
@@ -116,21 +120,21 @@ function PortalApp() {
             <main className="portal-grid">
                 <section className="portal-export-panel">
                     <div className="portal-section-heading">
-                        <p className="eyebrow">JSON output</p>
-                        <h2>ファイルを組み立てる</h2>
+                        <p className="eyebrow">{t("JSON出力")}</p>
+                        <h2>{t("ファイルを組み立てる")}</h2>
                     </div>
                     <div className="portal-action-block">
-                        <h3>このシステムのWorldData</h3>
-                        <p>未ログイン時は地域と全体公開、ログイン時はさらに自分のPersonalカテゴリを含みます。</p>
+                        <h3>{t("このシステムのWorldData")}</h3>
+                        <p>{t("未ログイン時は地域と全体公開、ログイン時はさらに自分のPersonalカテゴリを含みます。")}</p>
                         <button type="button" onClick={downloadSystemData} disabled={isBusy}>
-                            WorldData.jsonをダウンロード
+                            {t("WorldData.jsonをダウンロード")}
                         </button>
                     </div>
                     <div className="portal-action-block portal-merge-block">
-                        <h3>既存JSONへ追加</h3>
-                        <p>既存のカテゴリと未知の拡張値を保ったまま、システム側カテゴリを末尾へ追加します。上限は5 MiBです。</p>
+                        <h3>{t("既存JSONへ追加")}</h3>
+                        <p>{t("既存のカテゴリと未知の拡張値を保ったまま、システム側カテゴリを末尾へ追加します。上限は5 MiBです。")}</p>
                         <label>
-                            マージ元の.jsonファイル
+                            {t("マージ元の.jsonファイル")}
                             <input
                                 key={fileInputKey}
                                 type="file"
@@ -141,22 +145,22 @@ function PortalApp() {
                         <div className="portal-file-readout" aria-live="polite">
                             {selectedFile
                                 ? <><strong>{selectedFile.name}</strong><span>{formatBytes(selectedFile.size)}</span></>
-                                : <span>ファイルは選択されていません</span>}
+                                : <span>{t("ファイルは選択されていません")}</span>}
                         </div>
                         <button type="button" onClick={mergeAndDownload} disabled={isBusy || !selectedFile}>
-                            マージしてダウンロード
+                            {t("マージしてダウンロード")}
                         </button>
                     </div>
                 </section>
 
                 <section className="portal-ledger">
                     <div className="portal-section-heading">
-                        <p className="eyebrow">Category ledger</p>
-                        <h2>地図外ワールド</h2>
+                        <p className="eyebrow">{t("カテゴリ一覧")}</p>
+                        <h2>{t("地図外ワールド")}</h2>
                         <p className="meta">
                             {currentUser
-                                ? "編集権限は各カテゴリの所有範囲に従います。公開範囲と所有者は作成後に変更できません。"
-                                : "全体公開カテゴリを閲覧中です。編集するにはログインしてください。"}
+                                ? t("編集権限は各カテゴリの所有範囲に従います。公開範囲と所有者は作成後に変更できません。")
+                                : t("全体公開カテゴリを閲覧中です。編集するにはログインしてください。")}
                         </p>
                     </div>
 
@@ -167,14 +171,14 @@ function PortalApp() {
                             disabled={isBusy || !currentUser.hasVRChatDisplayName}
                             onCreate={(payload) => run(
                                 () => postJson("/portal-categories/create", payload),
-                                "カテゴリを作成しました。")}
+                                t("カテゴリを作成しました。"))}
                         />
                         : null}
 
                     {!isLoaded
-                        ? <p className="portal-empty">カテゴリを読み込んでいます。</p>
+                        ? <p className="portal-empty">{t("カテゴリを読み込んでいます。")}</p>
                         : categories.length === 0
-                            ? <p className="portal-empty">表示できるカテゴリはまだありません。</p>
+                            ? <p className="portal-empty">{t("表示できるカテゴリはまだありません。")}</p>
                             : <div className="portal-category-list">
                                 {categories.map((category) =>
                                     <CategoryCard
@@ -213,25 +217,25 @@ function CreateCategoryForm({ currentUser, users, disabled, onCreate }) {
     return (
         <form className="portal-create-form" onSubmit={submit}>
             <div>
-                <p className="eyebrow">New route</p>
-                <h3>カテゴリを作成</h3>
+                <p className="eyebrow">{t("新規カテゴリ")}</p>
+                <h3>{t("カテゴリを作成")}</h3>
             </div>
             <label>
-                カテゴリ名
+                {t("カテゴリ名")}
                 <input value={name} onChange={(event) => setName(event.target.value)} required />
             </label>
             {currentUser.isAdmin
                 ? <label>
-                    公開範囲
+                    {t("公開範囲")}
                     <select value={visibility} onChange={(event) => setVisibility(Number(event.target.value))}>
-                        <option value={Personal}>Personal</option>
-                        <option value={Public}>全体公開</option>
+                        <option value={Personal}>{t("個人用")}</option>
+                        <option value={Public}>{t("全体公開")}</option>
                     </select>
                 </label>
-                : <p className="portal-fixed-value"><span>公開範囲</span><strong>Personal</strong></p>}
+                : <p className="portal-fixed-value"><span>{t("公開範囲")}</span><strong>{t("個人用")}</strong></p>}
             {currentUser.isAdmin && visibility === Personal
                 ? <label>
-                    所有者
+                    {t("所有者")}
                     <select value={ownerUserId} onChange={(event) => setOwnerUserId(event.target.value)}>
                         {users.filter((user) => user.vrChatDisplayName).map((user) =>
                             <option key={user.discordUserId} value={user.discordUserId}>
@@ -240,7 +244,7 @@ function CreateCategoryForm({ currentUser, users, disabled, onCreate }) {
                     </select>
                 </label>
                 : null}
-            <button type="submit" disabled={disabled || !name.trim()}>作成する</button>
+            <button type="submit" disabled={disabled || !name.trim()}>{t("作成する")}</button>
         </form>
     );
 }
@@ -255,16 +259,16 @@ function CategoryCard({ category, categories, disabled, onRun }) {
         event.preventDefault();
         await onRun(
             () => postJson("/portal-categories/update", { id: category.id, name }),
-            "カテゴリ名を更新しました。");
+            t("カテゴリ名を更新しました。"));
     }
 
     async function removeCategory() {
-        if (!confirm(`「${category.name}」を削除しますか？`)) {
+        if (!confirm(t("「{0}」を削除しますか？", category.name))) {
             return;
         }
         await onRun(
             () => postJson("/portal-categories/delete", { id: category.id }),
-            "カテゴリを削除しました。");
+            t("カテゴリを削除しました。"));
     }
 
     return (
@@ -274,13 +278,13 @@ function CategoryCard({ category, categories, disabled, onRun }) {
                 <div>
                     <div className="portal-badges">
                         <span className={`status-chip ${category.visibility === Public ? "public" : "personal"}`}>
-                            {category.visibility === Public ? "PUBLIC" : "PERSONAL"}
+                            {category.visibility === Public ? t("全体公開") : t("個人用")}
                         </span>
-                        {!category.canEdit ? <span className="status-chip">READ ONLY</span> : null}
+                        {!category.canEdit ? <span className="status-chip">{t("閲覧のみ")}</span> : null}
                     </div>
                     <h3>{category.name}</h3>
                     <p className="meta">
-                        所有者: {category.ownerDisplayName ?? "全体公開"} / 登録者: {category.registeredByDisplayName}
+                        {t("所有者")}: {category.ownerDisplayName ?? t("全体公開")} / {t("登録者")}: {category.registeredByDisplayName}
                     </p>
                 </div>
                 <span className="portal-world-count">{category.worlds.length} worlds</span>
@@ -289,21 +293,21 @@ function CategoryCard({ category, categories, disabled, onRun }) {
             {category.canEdit
                 ? <form className="portal-inline-editor" onSubmit={rename}>
                     <label>
-                        カテゴリ名
+                        {t("カテゴリ名")}
                         <input value={name} onChange={(event) => setName(event.target.value)} required />
                     </label>
                     <button type="submit" className="secondary" disabled={disabled || name.trim() === category.name}>
-                        名前を保存
+                        {t("名前を保存")}
                     </button>
                     <button type="button" className="danger" onClick={removeCategory} disabled={disabled || category.worlds.length > 0}>
-                        カテゴリを削除
+                        {t("カテゴリを削除")}
                     </button>
                 </form>
                 : null}
 
             <div className="portal-world-list">
                 {category.worlds.length === 0
-                    ? <p className="portal-empty compact">このカテゴリにワールドはありません。</p>
+                    ? <p className="portal-empty compact">{t("このカテゴリにワールドはありません。")}</p>
                     : category.worlds.map((world) =>
                         <WorldCard
                             key={world.id}
@@ -318,11 +322,11 @@ function CategoryCard({ category, categories, disabled, onRun }) {
             {category.canEdit
                 ? <div className="portal-add-world">
                     <button type="button" className="secondary" onClick={() => setIsAddingWorld((value) => !value)}>
-                        {isAddingWorld ? "追加を閉じる" : "ワールドを追加"}
+                        {isAddingWorld ? t("追加を閉じる") : t("ワールドを追加")}
                     </button>
                     {isAddingWorld
                         ? <WorldForm
-                            submitLabel="登録する"
+                            submitLabel={t("登録する")}
                             disabled={disabled}
                             onSubmit={async (value) => {
                                 const succeeded = await onRun(
@@ -330,7 +334,7 @@ function CategoryCard({ category, categories, disabled, onRun }) {
                                         portalCategoryId: category.id,
                                         ...toWorldPayload(value)
                                     }),
-                                    "ワールドを登録しました。");
+                                    t("ワールドを登録しました。"));
                                 if (succeeded) {
                                     setIsAddingWorld(false);
                                 }
@@ -349,12 +353,12 @@ function WorldCard({ world, category, destinations, disabled, onRun }) {
     const [destinationId, setDestinationId] = useState(destinations[0]?.id ?? "");
 
     async function remove() {
-        if (!confirm(`「${world.name}」を削除しますか？`)) {
+        if (!confirm(t("「{0}」を削除しますか？", world.name))) {
             return;
         }
         await onRun(
             () => postJson("/portal-worlds/delete", { id: world.id }),
-            "ワールドを削除しました。");
+            t("ワールドを削除しました。"));
     }
 
     return (
@@ -364,15 +368,15 @@ function WorldCard({ world, category, destinations, disabled, onRun }) {
                     <strong>{world.name}</strong>
                     <p>{world.description}</p>
                     <span className="utility-text">
-                        {world.vrChatWorldId} · {world.recommendedCapacity}/{world.capacity}人 · {world.isPrivate ? "private" : "public"}
+                        {world.vrChatWorldId} · {world.recommendedCapacity}/{world.capacity} · {world.isPrivate ? "private" : "public"}
                     </span>
                 </div>
                 {category.canEdit
                     ? <div className="actions">
                         <button type="button" className="secondary compact" onClick={() => setIsEditing((value) => !value)}>
-                            {isEditing ? "閉じる" : "編集"}
+                            {isEditing ? t("閉じる") : t("編集")}
                         </button>
-                        <button type="button" className="danger compact" onClick={remove} disabled={disabled}>削除</button>
+                        <button type="button" className="danger compact" onClick={remove} disabled={disabled}>{t("削除")}</button>
                     </div>
                     : null}
             </div>
@@ -380,7 +384,7 @@ function WorldCard({ world, category, destinations, disabled, onRun }) {
                 ? <>
                     <WorldForm
                         initialValue={world}
-                        submitLabel="変更を保存"
+                        submitLabel={t("変更を保存")}
                         disabled={disabled}
                         onSubmit={async (value) => {
                             const succeeded = await onRun(
@@ -388,7 +392,7 @@ function WorldCard({ world, category, destinations, disabled, onRun }) {
                                     id: world.id,
                                     ...toWorldPayload(value)
                                 }),
-                                "ワールド情報を更新しました。");
+                                t("ワールド情報を更新しました。"));
                             if (succeeded) {
                                 setIsEditing(false);
                             }
@@ -398,7 +402,7 @@ function WorldCard({ world, category, destinations, disabled, onRun }) {
                     {destinations.length > 0
                         ? <div className="portal-move-row">
                             <label>
-                                移動先
+                                {t("移動先")}
                                 <select value={destinationId} onChange={(event) => setDestinationId(event.target.value)}>
                                     {destinations.map((destination) =>
                                         <option key={destination.id} value={destination.id}>{destination.name}</option>)}
@@ -413,8 +417,8 @@ function WorldCard({ world, category, destinations, disabled, onRun }) {
                                         id: world.id,
                                         destinationPortalCategoryId: destinationId
                                     }),
-                                    "ワールドを移動しました。")}>
-                                移動する
+                                    t("ワールドを移動しました。"))}>
+                                {t("移動する")}
                             </button>
                         </div>
                         : null}
@@ -441,17 +445,17 @@ function WorldForm({ initialValue = null, submitLabel, disabled, onSubmit }) {
             event.preventDefault();
             onSubmit(value);
         }}>
-            <label>VRChat world ID<input value={value.vrChatWorldId} onChange={update("vrChatWorldId")} required /></label>
-            <label>ワールド名<input value={value.name} onChange={update("name")} required /></label>
-            <label className="portal-form-wide">説明<textarea rows={3} value={value.description} onChange={update("description")} required /></label>
-            <label>推奨人数<input type="number" min="0" value={value.recommendedCapacity} onChange={update("recommendedCapacity")} required /></label>
-            <label>最大人数<input type="number" min="0" value={value.capacity} onChange={update("capacity")} required /></label>
+            <label>{t("VRChatワールドID")}<input value={value.vrChatWorldId} onChange={update("vrChatWorldId")} required /></label>
+            <label>{t("ワールド名")}<input value={value.name} onChange={update("name")} required /></label>
+            <label className="portal-form-wide">{t("説明")}<textarea rows={3} value={value.description} onChange={update("description")} required /></label>
+            <label>{t("推奨人数")}<input type="number" min="0" value={value.recommendedCapacity} onChange={update("recommendedCapacity")} required /></label>
+            <label>{t("最大人数")}<input type="number" min="0" value={value.capacity} onChange={update("capacity")} required /></label>
             <fieldset className="portal-platforms">
-                <legend>対応プラットフォーム</legend>
+                <legend>{t("対応プラットフォーム")}</legend>
                 <label><input type="checkbox" checked={value.pc} onChange={update("pc")} />PC</label>
                 <label><input type="checkbox" checked={value.android} onChange={update("android")} />Android</label>
                 <label><input type="checkbox" checked={value.ios} onChange={update("ios")} />iOS</label>
-                <label><input type="checkbox" checked={value.isPrivate} onChange={update("isPrivate")} />VRChat上でprivate</label>
+                <label><input type="checkbox" checked={value.isPrivate} onChange={update("isPrivate")} />{t("VRChat上でprivate")}</label>
             </fieldset>
             <button type="submit" disabled={disabled}>{submitLabel}</button>
         </form>

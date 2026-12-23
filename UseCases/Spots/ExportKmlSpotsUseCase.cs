@@ -39,15 +39,24 @@ public sealed class ExportKmlSpotsUseCase(ISpotRepository spots, IDiscordUserRep
             new XAttribute("id", id),
             new XElement(kml + "IconStyle", new XElement(kml + "color", color)));
 
+        static string RegistrationTime(Spot spot) =>
+            spot.RegisteredAt?.ToOffset(TimeSpan.FromHours(9))
+                .ToString("yyyy-MM-dd HH:mm:ss 'JST'", System.Globalization.CultureInfo.InvariantCulture) ?? "不明";
+
         var placemarks = selected.Select(spot => new XElement(
             kml + "Placemark",
             new XElement(kml + "name", spot.Name),
             new XElement(kml + "styleUrl", $"#{StyleFor(spot)}"),
-            new XElement(kml + "description", $"{spot.Description}\n\n出典: VRC Web Map\n登録者: {mapper.ResolveDisplayName(spot.RegisteredByUserId)}\n元Spot: {publicBaseUrl.TrimEnd('/')}/?spotId={spot.Id}"),
+            new XElement(kml + "description", $"{spot.Description}\n\n出典: VRC Web Map\n登録者: {mapper.ResolveDisplayName(spot.RegisteredByUserId)}\n登録日時: {RegistrationTime(spot)}\n元Spot: {publicBaseUrl.TrimEnd('/')}/?spotId={spot.Id}"),
             new XElement(kml + "ExtendedData",
                 new XElement(kml + "Data",
                     new XAttribute("name", "vrcwebmap:spotId"),
-                    new XElement(kml + "value", spot.Id))),
+                    new XElement(kml + "value", spot.Id)),
+                spot.RegisteredAt is { } registeredAt
+                    ? new XElement(kml + "Data",
+                        new XAttribute("name", "vrcwebmap:registeredAt"),
+                        new XElement(kml + "value", registeredAt.UtcDateTime))
+                    : null),
             new XElement(kml + "Point",
                 new XElement(kml + "coordinates", $"{spot.Longitude},{spot.Latitude},0"))));
         var document = new XDocument(

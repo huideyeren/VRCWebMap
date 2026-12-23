@@ -7,6 +7,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         app: "src/main.tsx",
+        "kml-export": "src/kml-export.tsx",
         admin: "src/admin.tsx",
         portal: "src/portal.tsx"
       },

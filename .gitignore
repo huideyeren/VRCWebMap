@@ -6,3 +6,4 @@ wwwroot/assets/
 riderModule.iml
 /_ReSharper.Caches/
 .env.backup
+/area-boundaries.json

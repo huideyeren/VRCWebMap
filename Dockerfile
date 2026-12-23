@@ -5,6 +5,9 @@ COPY package.json pnpm-lock.yaml ./
 RUN corepack enable \
     && pnpm install --frozen-lockfile
 
+COPY ops/build-areas.mjs ./ops/
+RUN node ops/build-areas.mjs
+
 COPY src ./src
 COPY tsconfig.json vite.config.ts ./
 RUN pnpm build
@@ -17,6 +20,7 @@ COPY VrcWebMap.Backend.csproj ./
 RUN dotnet restore VrcWebMap.Backend.csproj
 
 COPY . ./
+COPY --from=frontend-build /src/area-boundaries.json ./
 COPY --from=frontend-build /src/wwwroot/assets ./wwwroot/assets
 RUN dotnet publish VrcWebMap.Backend.csproj -c Release -o /app/publish --no-restore
 

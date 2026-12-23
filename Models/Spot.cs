@@ -10,6 +10,7 @@ namespace VrcWebMap.Backend.Models;
 /// <param name="Longitude">スポットの経度です。</param>
 /// <param name="AreaCode">都道府県コードまたは地域コードです。</param>
 /// <param name="Description">Markdown を想定したスポット説明です。</param>
+/// <param name="RegisteredAt">サーバーでの登録日時（UTC）。記録のない既存地点は null。</param>
 public sealed record Spot(
     Guid Id,
     string RegisteredByUserId,
@@ -17,4 +18,5 @@ public sealed record Spot(
     double Latitude,
     double Longitude,
     int AreaCode,
-    string Description);
+    string Description,
+    DateTimeOffset? RegisteredAt = null);

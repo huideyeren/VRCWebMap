@@ -45,5 +45,7 @@ public enum AreaCategory
     /// <summary>南アメリカです。</summary>
     SouthAmerica,
     /// <summary>南極です。</summary>
-    Antarctica
+    Antarctica,
+    /// <summary>海洋です。</summary>
+    Ocean
 }

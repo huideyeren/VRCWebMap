@@ -27,7 +27,7 @@ test("aerial layer makes its Japan-only coverage clear", async () => {
 
 test("only the explicit registration action performs a location lookup", async () => {
     const source = await readFile(new URL("./main.tsx", import.meta.url), "utf8");
-    assert.match(source, /type: "submit" }, "既存検索"/);
+    assert.match(source, /type: "submit" }, t\("既存検索"\)/);
     assert.match(source, /type: "button", onClick: onFind/);
     assert.match(source, /onFind: findCandidates/);
     assert.equal(source.match(/postJson\("\/locations\/search"/g)?.length, 1);

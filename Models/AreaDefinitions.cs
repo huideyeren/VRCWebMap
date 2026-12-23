@@ -63,6 +63,7 @@ public static class AreaDefinitions
         new(AreaCodes.Overseas.Oceania, "オセアニア", AreaCategory.Oceania),
         new(AreaCodes.Overseas.NorthAmerica, "北アメリカ", AreaCategory.NorthAmerica),
         new(AreaCodes.Overseas.SouthAmerica, "南アメリカ", AreaCategory.SouthAmerica),
-        new(AreaCodes.Overseas.Antarctica, "南極", AreaCategory.Antarctica)
+        new(AreaCodes.Overseas.Antarctica, "南極", AreaCategory.Antarctica),
+        new(AreaCodes.Overseas.Ocean, "海洋", AreaCategory.Ocean)
     ];
 }
