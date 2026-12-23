@@ -28,6 +28,13 @@ internal sealed class FakeSpotRepository : ISpotRepository
         }
     }
 
+    public bool TryUpdateArea(Spot expected, int areaCode)
+    {
+        if (spots.GetValueOrDefault(expected.Id) != expected) return false;
+        Upsert(expected with { AreaCode = areaCode });
+        return true;
+    }
+
     public Spot[] List() => spots.Values.OrderBy(spot => spot.Name).ToArray();
 
     public VRChatWorld[] ListWorlds() => worlds.Values.OrderBy(world => world.Name).ToArray();

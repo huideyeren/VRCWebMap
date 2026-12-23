@@ -17,7 +17,8 @@ namespace VrcWebMap.Backend.UseCases.Spots;
 /// </summary>
 public sealed class PreviewKmlImportUseCase(
     ISpotRepository spots,
-    ICurrentActorAccessor currentActor)
+    ICurrentActorAccessor currentActor,
+    AreaBoundaries? boundaries = null)
     : IUseCase<PreviewKmlImport.Request, PreviewKmlImport.Response>
 {
     public Task<KawaResult<PreviewKmlImport.Response>> ExecuteAsync(
@@ -30,7 +31,7 @@ public sealed class PreviewKmlImportUseCase(
             return Task.FromResult(KawaResult<PreviewKmlImport.Response>.Failure(actorError));
         }
 
-        var parseResult = KmlSpotImportParser.Parse(request.FileName, request.ContentBase64, request.DefaultAreaCode);
+        var parseResult = KmlSpotImportParser.Parse(request.FileName, request.ContentBase64, request.DefaultAreaCode, boundaries);
         if (parseResult.ErrorMessage is not null)
         {
             return Task.FromResult(KawaResult<PreviewKmlImport.Response>.Failure(
@@ -45,7 +46,7 @@ public sealed class PreviewKmlImportUseCase(
                 return item with
                 {
                     NearbySpots = nearbySpots,
-                    IsSelectedByDefault = nearbySpots.Length == 0
+                    IsSelectedByDefault = item.IsSelectedByDefault && nearbySpots.Length == 0
                 };
             })
             .ToArray();

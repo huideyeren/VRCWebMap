@@ -10,6 +10,12 @@ namespace VrcWebMap.Backend.Stores;
 /// </summary>
 public sealed class PostgreSqlSpotRepository(AppDbContext db) : ISpotRepository
 {
+    public bool TryUpdateArea(Spot expected, int areaCode) =>
+        db.Spots.Where(s => s.Id == expected.Id && s.AreaCode == expected.AreaCode &&
+            s.Latitude == expected.Latitude && s.Longitude == expected.Longitude &&
+            s.Name == expected.Name && s.Description == expected.Description)
+            .ExecuteUpdate(set => set.SetProperty(s => s.AreaCode, areaCode)) == 1;
+
     public Spot[] List() =>
         db.Spots
             .AsNoTracking()

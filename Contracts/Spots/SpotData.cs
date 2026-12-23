@@ -13,4 +13,5 @@ public sealed record SpotData(
     string RegisteredByDisplayName,
     bool CanEdit,
     bool HasVRChatWorld,
-    bool HasPlaceInfo);
+    bool HasPlaceInfo,
+    DateTimeOffset? RegisteredAt = null);

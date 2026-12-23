@@ -59,7 +59,8 @@ public sealed class CreateSpotUseCase(
             SpotCoordinate.Round(request.Latitude),
             SpotCoordinate.Round(request.Longitude),
             request.AreaCode,
-            request.Description.Trim());
+            request.Description.Trim(),
+            DateTimeOffset.UtcNow);
 
         spots.Upsert(spot);
 

@@ -33,7 +33,8 @@ public sealed class AreaDefinitionsTests
                 AreaCodes.Overseas.Oceania,
                 AreaCodes.Overseas.NorthAmerica,
                 AreaCodes.Overseas.SouthAmerica,
-                AreaCodes.Overseas.Antarctica
+                AreaCodes.Overseas.Antarctica,
+                AreaCodes.Overseas.Ocean
             ],
             overseasCodes);
     }

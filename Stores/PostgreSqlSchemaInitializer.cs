@@ -114,6 +114,10 @@ public static class PostgreSqlSchemaInitializer
         db.Database.EnsureCreated();
         EnsurePortalCategorySchema(db);
         EnsureDiscordProfileSchema(db);
+        // 既存の地点にスキーマ更新時刻を登録日時として付けない。
+        db.Database.ExecuteSqlRaw("""
+            ALTER TABLE "Spots" ADD COLUMN IF NOT EXISTS "RegisteredAt" timestamp with time zone NULL;
+            """);
         EnsureSpotSearchIndex(db);
     }
 

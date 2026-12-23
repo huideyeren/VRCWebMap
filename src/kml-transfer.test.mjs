@@ -27,5 +27,5 @@ test("KML transfer controls are collapsed until the user opens them", async () =
     const source = await readFile(new URL("./main.tsx", import.meta.url), "utf8");
 
     assert.match(source, /React\.createElement\("details", \{ className: "admin-card kml-import-panel kml-transfer-panel" \}/);
-    assert.match(source, /React\.createElement\("summary", null, "KMLで移行・出力"\)/);
+    assert.match(source, /React\.createElement\("summary", null, t\("KMLで移行・出力"\)\)/);
 });

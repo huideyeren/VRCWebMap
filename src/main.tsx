@@ -1,3 +1,5 @@
+import { t } from "./i18n";
+import { LanguageSwitch, useLocale } from "./language-switch";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -20,6 +22,7 @@ const TokyoStation = [35.681236, 139.767125];
 const DefaultAreaCode = 13;
 
 function App() {
+    const language = useLocale();
     const mapElementRef = useRef(null);
     const mapRef = useRef(null);
     const markersRef = useRef(new Map());
@@ -29,7 +32,10 @@ function App() {
     const [selectedSpot, setSelectedSpot] = useState(null);
     const [selectedDetails, setSelectedDetails] = useState(null);
     const [draft, setDraft] = useState(null);
-    const [areas, setAreas] = useState([]);
+    const [rawAreas, setAreas] = useState([]);
+    const areas = useMemo(() => rawAreas.map(area => ({
+        ...area, areaName: t(area.areaName), categoryName: t(area.categoryName)
+    })), [rawAreas, language]);
     const [screen, setScreen] = useState("map");
     const [currentUser, setCurrentUser] = useState(null);
     const [developmentApp, setDevelopmentApp] = useState(null);
@@ -68,26 +74,35 @@ function App() {
             ...MapZoomOptions
         }).setView(TokyoStation, 6);
 
-        const baseLayers = {
-            "標準地図": L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-                maxZoom: 19,
-                attribution: "&copy; OpenStreetMap contributors"
-            }),
-            "航空写真（日本周辺のみ）": L.tileLayer(GsiSeamlessPhotoUrl, {
-                maxZoom: 18,
-                attribution: "地理院タイル"
-            })
-        };
-        baseLayers["標準地図"].addTo(map);
-        L.control.layers(baseLayers, undefined, { position: "topright" }).addTo(map);
-        L.control.zoom({ position: "topright", zoomInText: "+", zoomOutText: "−" }).addTo(map);
+        const standard = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+            maxZoom: 19, attribution: "&copy; OpenStreetMap contributors"
+        }).addTo(map);
+        const photo = L.tileLayer(GsiSeamlessPhotoUrl, {
+            maxZoom: 18, attribution: "地理院タイル (GSI)"
+        });
+        let layers: L.Control.Layers;
+        let zoom: L.Control.Zoom;
+        function localizeControls() {
+            layers?.remove();
+            zoom?.remove();
+            layers = L.control.layers({
+                [t("標準地図")]: standard,
+                [t("航空写真（日本周辺のみ）")]: photo
+            }, undefined, { position: "topright" }).addTo(map);
+            zoom = L.control.zoom({
+                position: "topright", zoomInText: "+", zoomOutText: "−",
+                zoomInTitle: t("拡大"), zoomOutTitle: t("縮小")
+            }).addTo(map);
+        }
+        localizeControls();
+        window.addEventListener("vrc-language", localizeControls);
         L.control.scale({ position: "bottomright", imperial: false }).addTo(map);
 
         map.on("contextmenu", (event) => {
             if (!currentUserRef.current?.hasVRChatDisplayName) {
                 setMessage(currentUserRef.current
-                    ? "Spot の登録にはVRChat表示名の登録が必要です。"
-                    : "Spot の登録にはログインが必要です。");
+                    ? t("Spot の登録にはVRChat表示名の登録が必要です。")
+                    : t("Spot の登録にはログインが必要です。"));
                 return;
             }
 
@@ -104,13 +119,14 @@ function App() {
             });
             setSelectedSpot(null);
             setSelectedDetails(null);
-            setMessage("右クリックした位置に Spot を登録できます。");
+            setMessage(t("右クリックした位置に Spot を登録できます。"));
         });
 
         mapRef.current = map;
         applyPendingCenter();
 
         return () => {
+            window.removeEventListener("vrc-language", localizeControls);
             map.remove();
             mapRef.current = null;
         };
@@ -130,14 +146,14 @@ function App() {
         for (const spot of spots) {
             const marker = L.marker([spot.latitude, spot.longitude], {
                 icon: createSpotIcon(spot),
-                alt: `${spot.name}の地図ピン`
+                alt: t("{0}の地図ピン", spot.name)
             })
                 .addTo(map)
                 .bindPopup(`<strong>${escapeHtml(spot.name)}</strong><br>${escapeHtml(spot.description)}`);
             marker.on("click", () => selectSpot(spot));
             markersRef.current.set(spot.id, marker);
         }
-    }, [spots]);
+    }, [spots, language]);
 
     useEffect(() => {
         const map = mapRef.current;
@@ -160,19 +176,19 @@ function App() {
 
     const panelTitle = useMemo(() => {
         if (screen === "profile") {
-            return "プロフィール設定";
+            return t("プロフィール設定");
         }
 
         if (draft) {
-            return "Spot を登録";
+            return t("Spot を登録");
         }
 
         if (selectedSpot) {
             return selectedSpot.name;
         }
 
-        return candidates.length ? "登録候補" : "Spot 詳細";
-    }, [draft, screen, selectedSpot, candidates]);
+        return candidates.length ? t("登録候補") : t("Spot 詳細");
+    }, [draft, screen, selectedSpot, candidates, language]);
 
     async function loadInitialMapState() {
         setMessage("");
@@ -188,7 +204,7 @@ function App() {
                 centerMapOnSpot(details.spot);
                 return;
             } catch (error) {
-                setMessage(`Spot 直リンクの読み込みに失敗しました: ${error.message}`);
+                setMessage(t("Spot 直リンクの読み込みに失敗しました: {0}", error.message));
             }
         }
 
@@ -312,8 +328,8 @@ function App() {
 
         if (!currentUser?.hasVRChatDisplayName) {
             setMessage(currentUser
-                ? "Spot の登録にはVRChat表示名の登録が必要です。"
-                : "Spot の登録にはログインが必要です。");
+                ? t("Spot の登録にはVRChat表示名の登録が必要です。")
+                : t("Spot の登録にはログインが必要です。"));
             return;
         }
 
@@ -359,7 +375,7 @@ function App() {
             latitude: roundCoordinate(candidate.latitude),
             longitude: roundCoordinate(candidate.longitude)
         });
-        setMessage("登録前に位置と都道府県・地域を確認してください。");
+        setMessage(t("登録前に位置と都道府県・地域を確認してください。"));
     }
 
     async function findCandidates() {
@@ -388,9 +404,9 @@ function App() {
                 mapRef.current?.fitBounds(results.map(c => [c.latitude, c.longitude]), {
                     padding: [42, 60], maxZoom: 17
                 });
-                setMessage("赤いピンまたは一覧から登録する位置を選んでください。");
+                setMessage(t("赤いピンまたは一覧から登録する位置を選んでください。"));
             } else {
-                setMessage("候補地が見つかりません。市区町村名を加えて検索するか、地図を右クリックしてください。");
+                setMessage(t("候補地が見つかりません。市区町村名を加えて検索するか、地図を右クリックしてください。"));
             }
         } catch (error) {
             if (version === searchVersion.current) setMessage(error.message);
@@ -415,7 +431,7 @@ function App() {
             setSpots(loaded);
             setSubmittedSearchQuery(searchQuery.trim());
             if (searchQuery.trim() && loaded.length === 0) {
-                setMessage("検索条件に一致する Spot は見つかりませんでした。");
+                setMessage(t("検索条件に一致する Spot は見つかりませんでした。"));
             }
         } catch (error) {
             setMessage(error.message);
@@ -451,7 +467,7 @@ function App() {
             setCurrentUser(null);
             setDraft(null);
             setScreen("map");
-            setMessage("ログアウトしました。");
+            setMessage(t("ログアウトしました。"));
         } catch (error) {
             setMessage(error.message);
         }
@@ -472,7 +488,7 @@ function App() {
         React.createElement("nav", { className: "top-menu" },
             React.createElement("div", null,
                 React.createElement("p", { className: "eyebrow" }, "VRC Web Map"),
-                React.createElement("strong", null, "Map Console")
+                React.createElement("strong", null, t("地図操作"))
             ),
             React.createElement(SearchPanel, {
                 query: searchQuery,
@@ -496,18 +512,20 @@ function App() {
             React.createElement("div", { className: "top-menu-controls" },
                 currentUser ? React.createElement("span", { className: "user-chip" }, getUserDisplayName(currentUser)) : null,
                 React.createElement("details", { className: "hamburger-menu" },
-                    React.createElement("summary", { "aria-label": "メニューを開く" },
+                    React.createElement("summary", { "aria-label": t("メニューを開く") },
                         React.createElement("span", { className: "hamburger-icon", "aria-hidden": "true" },
                             React.createElement("span", null),
                             React.createElement("span", null),
                             React.createElement("span", null)
                         ),
-                        React.createElement("span", null, "メニュー")
+                        React.createElement("span", null, t("メニュー"))
                     ),
                     React.createElement("div", { className: "menu-panel" },
-                        React.createElement("a", { className: "menu-button secondary", href: "/guide.html" }, "使い方"),
-                        React.createElement("a", { className: "menu-button secondary", href: "/terms.html" }, "利用規約"),
-                        React.createElement("a", { className: "menu-button secondary", href: "/privacy.html" }, "プライバシーポリシー"),
+                        <LanguageSwitch />,
+                        <a className="menu-button secondary" href="/kml-export.html">{t("KMLエクスポート")}</a>,
+                        React.createElement("a", { className: "menu-button secondary", href: "/guide.html" }, t("使い方")),
+                        React.createElement("a", { className: "menu-button secondary", href: "/terms.html" }, t("利用規約")),
+                        React.createElement("a", { className: "menu-button secondary", href: "/privacy.html" }, t("プライバシーポリシー")),
                         React.createElement("hr", null),
                         currentUser
                             ? React.createElement(React.Fragment, null,
@@ -515,25 +533,25 @@ function App() {
                                     type: "button",
                                     className: screen === "profile" ? "" : "secondary",
                                     onClick: openProfileScreen
-                                }, "プロフィール設定"),
+                                }, t("プロフィール設定")),
                                 currentUser.isAdmin ? React.createElement("a", {
                                     className: "menu-button secondary",
                                     href: "/admin.html"
-                                }, "管理用画面") : null,
+                                }, t("管理用画面")) : null,
                                 React.createElement("button", {
                                     type: "button",
                                     className: "secondary",
                                     onClick: logout
-                                }, "ログアウト")
+                                }, t("ログアウト"))
                             )
                             : React.createElement(React.Fragment, null,
-                                React.createElement("a", { className: "menu-button", href: "/auth/discord/login" }, "Discord ログイン"),
+                                React.createElement("a", { className: "menu-button", href: "/auth/discord/login" }, t("Discord ログイン")),
                                 developmentUsers.map((user) =>
                                     React.createElement("a", {
                                         key: user.userId,
                                         className: user.isAdmin ? "menu-button" : "menu-button secondary",
                                         href: user.loginUrl
-                                    }, user.isAdmin ? "開発: 管理者" : "開発: 一般")
+                                    }, user.isAdmin ? t("開発: 管理者") : t("開発: 一般"))
                                 )
                             ),
                         developmentApp ? React.createElement(React.Fragment, null,
@@ -559,31 +577,31 @@ function App() {
                 React.createElement("button", {
                     type: "button",
                     className: "map-brand-close",
-                    "aria-label": "Spot Atlasの案内を閉じる",
+                    "aria-label": t("Spot Atlasの案内を閉じる"),
                     onClick: () => setIsMapBrandVisible(false)
                 }, "×"),
                 React.createElement("p", { className: "eyebrow" }, "VRC Web Map"),
                 React.createElement("h1", null, "Spot Atlas"),
-                React.createElement("p", { className: "hint" }, "地図を右クリックして Spot を登録。marker をクリックすると右ペインに詳細を表示します。")
+                React.createElement("p", { className: "hint" }, t("地図を右クリックして Spot を登録。marker をクリックすると右ペインに詳細を表示します。"))
             ) : null,
             React.createElement("button", {
                 type: "button",
                 className: "map-location-button",
                 disabled: isLocating,
                 onClick: () => centerMapOnCurrentPosition(true)
-            }, isLocating ? "現在地を取得中…" : "現在地に戻る"),
-            React.createElement("div", { className: "map-legend", "aria-label": "地図ピンの色" },
-                React.createElement("span", null, React.createElement("i", { className: "legend-dot default" }), "通常Spot"),
-                React.createElement("span", null, React.createElement("i", { className: "legend-dot place" }), "施設情報あり"),
-                React.createElement("span", null, React.createElement("i", { className: "legend-dot world" }), "VRChatワールドあり")
+            }, isLocating ? t("現在地を取得中…") : t("現在地に戻る")),
+            React.createElement("div", { className: "map-legend", "aria-label": t("地図ピンの色") },
+                React.createElement("span", null, React.createElement("i", { className: "legend-dot default" }), t("通常Spot")),
+                React.createElement("span", null, React.createElement("i", { className: "legend-dot place" }), t("施設情報あり")),
+                React.createElement("span", null, React.createElement("i", { className: "legend-dot world" }), t("VRChatワールドあり"))
             ),
             React.createElement("div", { id: "map", ref: mapElementRef, "aria-label": "Spot map" })
         ),
         React.createElement("aside", { className: "side-panel" },
             React.createElement("header", { className: "panel-header" },
-                React.createElement("p", { className: "eyebrow" }, `${spotCount} spots`),
+                React.createElement("p", { className: "eyebrow" }, t("Spot {0} 件", spotCount)),
                 React.createElement("h2", null, panelTitle),
-                React.createElement("p", { className: "meta" }, currentUser ? `ログイン中: ${getUserDisplayName(currentUser)}` : "未ログイン: 書き込みにはログインが必要です。")
+                React.createElement("p", { className: "meta" }, currentUser ? t("ログイン中: {0}", getUserDisplayName(currentUser)) : t("未ログイン: 書き込みにはログインが必要です。"))
             ),
             React.createElement("div", { className: "panel-body" },
                 message ? React.createElement("p", { className: "notice", role: "status" }, message) : null,
@@ -593,7 +611,7 @@ function App() {
                         const user = await loadCurrentUser();
                         setCurrentUser(user);
                         setScreen("map");
-                        setMessage("VRChat表示名を保存しました。");
+                        setMessage(t("VRChat表示名を保存しました。"));
                     },
                     onCancel: () => setScreen("map"),
                     onMessage: setMessage
@@ -606,7 +624,7 @@ function App() {
                     onUseMapCenter: () => {
                         const center = mapRef.current?.getCenter();
                         if (!center) {
-                            setMessage("地図の準備が完了してからお試しください。");
+                            setMessage(t("地図の準備が完了してからお試しください。"));
                             return;
                         }
 
@@ -657,7 +675,6 @@ function App() {
                 }) : null,
                 screen !== "profile" && !draft && !selectedSpot ? React.createElement(KmlTransferPanel, {
                     areas,
-                    spots,
                     currentUser,
                     onImported: refreshSpots,
                     onMessage: setMessage
@@ -670,8 +687,8 @@ function App() {
 function AdminScreen({ spots, selectedSpot, selectedDetails, areas, currentUser, onSelectSpot, onChanged, onDeleted, onBack, onReload, onMessage }) {
     if (!currentUser?.isAdmin) {
         return React.createElement("section", { className: "card" },
-            React.createElement("h3", null, "管理用画面"),
-            React.createElement("p", { className: "meta" }, "管理用画面を開くには管理者ログインが必要です。")
+            React.createElement("h3", null, t("管理用画面")),
+            React.createElement("p", { className: "meta" }, t("管理用画面を開くには管理者ログインが必要です。"))
         );
     }
 
@@ -682,13 +699,13 @@ function AdminScreen({ spots, selectedSpot, selectedDetails, areas, currentUser,
 
     return React.createElement("section", { className: "admin-screen" },
         React.createElement("div", { className: "actions" },
-            React.createElement("button", { type: "button", className: "secondary", onClick: onBack }, "通常画面へ戻る"),
-            React.createElement("button", { type: "button", className: "secondary", onClick: onReload }, "Spot を再読み込み")
+            React.createElement("button", { type: "button", className: "secondary", onClick: onBack }, t("通常画面へ戻る")),
+            React.createElement("button", { type: "button", className: "secondary", onClick: onReload }, t("Spot を再読み込み"))
         ),
         React.createElement("div", { className: "admin-card" },
-            React.createElement("h4", null, "管理対象 Spot"),
+            React.createElement("h4", null, t("管理対象 Spot")),
             spots.length === 0
-                ? React.createElement("p", { className: "meta" }, "登録済み Spot はありません。")
+                ? React.createElement("p", { className: "meta" }, t("登録済み Spot はありません。"))
                 : React.createElement("div", { className: "related-list" }, spots.map((spot) =>
                     React.createElement("button", {
                         key: spot.id,
@@ -712,27 +729,24 @@ function AdminScreen({ spots, selectedSpot, selectedDetails, areas, currentUser,
                     onDeleted,
                     onMessage
                 })
-                : React.createElement("p", { className: "meta" }, "Spot 詳細を読み込み中です。")
-            : React.createElement("p", { className: "meta" }, "編集する Spot を選択してください。")
+                : React.createElement("p", { className: "meta" }, t("Spot 詳細を読み込み中です。"))
+            : React.createElement("p", { className: "meta" }, t("編集する Spot を選択してください。"))
     );
 }
 
-export function KmlTransferPanel({ areas, spots, currentUser, onImported, onMessage }) {
+export function KmlTransferPanel({ areas, currentUser, onImported, onMessage }) {
     const [file, setFile] = useState(null);
     const [defaultAreaCode, setDefaultAreaCode] = useState(DefaultAreaCode);
     const [preview, setPreview] = useState(null);
     const [selectedSourceIndexes, setSelectedSourceIndexes] = useState(() => new Set<number>());
-    const [selectedSpotIds, setSelectedSpotIds] = useState(() => new Set<string>());
     const [isPreviewing, setIsPreviewing] = useState(false);
     const [isImporting, setIsImporting] = useState(false);
-    const [isExporting, setIsExporting] = useState(false);
 
     const candidateCount = preview?.items?.length ?? 0;
-    const areAllSpotExportsSelected = spots.length > 0 && spots.every((spot) => selectedSpotIds.has(spot.id));
 
     async function buildPayload() {
         if (!file) {
-            throw new Error("KML または KMZ ファイルを選択してください。");
+            throw new Error(t("KML または KMZ ファイルを選択してください。"));
         }
 
         return {
@@ -752,7 +766,7 @@ export function KmlTransferPanel({ areas, spots, currentUser, onImported, onMess
             const nextPreview = await previewKmlImport(await buildPayload());
             setPreview(nextPreview);
             setSelectedSourceIndexes(new Set(getDefaultSelectedSourceIndexes(nextPreview.items ?? [])));
-            onMessage(`${nextPreview.items?.length ?? 0} 件の Spot 候補を読み込みました。`);
+            onMessage(t("{0} 件の Spot 候補を読み込みました。", nextPreview.items?.length ?? 0));
         } catch (error) {
             onMessage(error.message);
         } finally {
@@ -776,7 +790,7 @@ export function KmlTransferPanel({ areas, spots, currentUser, onImported, onMess
                 const refreshedPreview = await previewKmlImport(payload);
                 setPreview(refreshedPreview);
                 setSelectedSourceIndexes(new Set());
-                onMessage("近くにSpotが追加されています。候補を確認し、必要なものだけもう一度選択してください。");
+                onMessage(t("近くにSpotが追加されています。候補を確認し、必要なものだけもう一度選択してください。"));
                 return;
             }
 
@@ -784,7 +798,7 @@ export function KmlTransferPanel({ areas, spots, currentUser, onImported, onMess
             setFile(null);
             setSelectedSourceIndexes(new Set());
             await onImported();
-            onMessage(`${result.spots?.length ?? 0} 件の Spot を import しました。`);
+            onMessage(t("{0} 件の Spot を import しました。", result.spots?.length ?? 0));
         } catch (error) {
             onMessage(error.message);
         } finally {
@@ -804,76 +818,16 @@ export function KmlTransferPanel({ areas, spots, currentUser, onImported, onMess
         });
     }
 
-    function toggleSpotForExport(spotId) {
-        setSelectedSpotIds((current) => {
-            const next = new Set(current);
-            if (next.has(spotId)) {
-                next.delete(spotId);
-            } else {
-                next.add(spotId);
-            }
-            return next;
-        });
-    }
-
-    function selectAllSpotExports() {
-        setSelectedSpotIds(new Set(spots.map(spot => spot.id)));
-    }
-
-    function clearSpotExportSelection() {
-        setSelectedSpotIds(new Set());
-    }
-
-    async function exportSelected() {
-        if (selectedSpotIds.size === 0) {
-            onMessage("出力するSpotを選択してください。");
-            return;
-        }
-
-        setIsExporting(true);
-        onMessage("");
-        try {
-            const result = await exportKmlSpots({
-                spotIds: [...selectedSpotIds],
-                publicBaseUrl: window.location.origin
-            });
-            downloadText(result.content, result.fileName, "application/vnd.google-earth.kml+xml");
-            onMessage(`${selectedSpotIds.size} 件の Spot をKMLとして出力しました。`);
-        } catch (error) {
-            onMessage(error.message);
-        } finally {
-            setIsExporting(false);
-        }
-    }
-
     return React.createElement("details", { className: "admin-card kml-import-panel kml-transfer-panel" },
-        React.createElement("summary", null, "KMLで移行・出力"),
+        React.createElement("summary", null, t("KMLで移行・出力")),
         React.createElement("div", { className: "kml-transfer-content" },
-        React.createElement("p", { className: "meta" }, "Google My Maps とuMapで使えるKML形式です。OSMへ自動投稿はせず、必要なら出力したKMLをuMapなどで利用します。"),
-        React.createElement("section", { className: "kml-transfer-section" },
-            React.createElement("h4", null, "選択してKMLを出力"),
-            React.createElement("p", { className: "meta" }, "出力データには出典、登録者名、元Spotへのリンクを含めます。"),
-            spots.length === 0 ? React.createElement("p", { className: "meta" }, "出力できるSpotはまだありません。") : React.createElement("div", { className: "kml-export-list" }, spots.map((spot) =>
-                React.createElement("label", { key: spot.id, className: "kml-choice" },
-                    React.createElement("input", {
-                        type: "checkbox",
-                        checked: selectedSpotIds.has(spot.id),
-                        onChange: () => toggleSpotForExport(spot.id)
-                    }),
-                    `${spot.name} / ${formatAreaName(spot.areaCode, areas)}`
-                )
-            )),
-            React.createElement("div", { className: "actions" },
-                React.createElement("button", { type: "button", className: "secondary", disabled: isExporting || areAllSpotExportsSelected, onClick: selectAllSpotExports }, "全選択"),
-                React.createElement("button", { type: "button", className: "secondary", disabled: isExporting || selectedSpotIds.size === 0, onClick: clearSpotExportSelection }, "選択をクリア"),
-                React.createElement("button", { type: "button", disabled: isExporting || selectedSpotIds.size === 0, onClick: exportSelected }, isExporting ? "出力中..." : `選択した ${selectedSpotIds.size} 件を出力`)
-            )
-        ),
+        React.createElement("p", { className: "meta" }, t("Google My Maps とuMapで使えるKML形式です。OSMへ自動投稿はせず、必要なら出力したKMLをuMapなどで利用します。")),
+        React.createElement("a", { className: "menu-button", href: "/kml-export.html" }, t("KMLエクスポート")),
         currentUser?.hasVRChatDisplayName ? React.createElement("form", { className: "kml-transfer-section", onSubmit: previewFile },
-            React.createElement("h4", null, "KML/KMZをSpotとして取り込む"),
-            React.createElement("p", { className: "meta" }, "Point PlacemarkをSpot候補として読み込みます。既存Spotから50m以内の候補は、重複の可能性があるため初期状態では選択しません。"),
+            React.createElement("h4", null, t("KML/KMZをSpotとして取り込む")),
+            React.createElement("p", { className: "meta" }, t("Point PlacemarkをSpot候補として読み込みます。既存Spotから50m以内の候補は、重複の可能性があるため初期状態では選択しません。")),
         React.createElement("label", null,
-            "KML/KMZ ファイル",
+            t("KML/KMZ ファイル"),
             React.createElement("input", {
                 type: "file",
                 accept: ".kml,.kmz,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz",
@@ -885,7 +839,7 @@ export function KmlTransferPanel({ areas, spots, currentUser, onImported, onMess
             })
         ),
         React.createElement("label", null,
-            "既定エリア",
+            t("座標で判定できない場合のエリア（該当地点は初期選択されません）"),
             React.createElement("select", {
                 value: defaultAreaCode,
                 onChange: (event) => {
@@ -898,16 +852,16 @@ export function KmlTransferPanel({ areas, spots, currentUser, onImported, onMess
             )
         ),
         React.createElement("div", { className: "actions" },
-            React.createElement("button", { type: "submit", disabled: isPreviewing || isImporting }, isPreviewing ? "解析中..." : "Preview"),
-            React.createElement("button", { type: "button", className: "secondary", onClick: importFile, disabled: isPreviewing || isImporting || selectedSourceIndexes.size === 0 }, isImporting ? "Import 中..." : `選択した ${selectedSourceIndexes.size} 件をImport`)
+            React.createElement("button", { type: "submit", disabled: isPreviewing || isImporting }, isPreviewing ? t("解析中...") : t("Preview")),
+            React.createElement("button", { type: "button", className: "secondary", onClick: importFile, disabled: isPreviewing || isImporting || selectedSourceIndexes.size === 0 }, isImporting ? t("Import 中...") : t("選択した {0} 件をImport", selectedSourceIndexes.size))
         ),
         preview ? React.createElement("div", { className: "kml-preview" },
-            React.createElement("p", { className: "meta" }, `候補: ${candidateCount} 件 / 未対応 Placemark: ${preview.unsupportedPlacemarkCount ?? 0} 件`),
+            React.createElement("p", { className: "meta" }, t("候補: {0} 件 / 未対応 Placemark: {1} 件", candidateCount, preview.unsupportedPlacemarkCount ?? 0)),
             preview.warnings?.length ? React.createElement("ul", { className: "warning-list" },
-                preview.warnings.map((warning, index) => React.createElement("li", { key: index }, warning))
+                preview.warnings.map((warning, index) => React.createElement("li", { key: index }, t(warning)))
             ) : null,
             candidateCount === 0
-                ? React.createElement("p", { className: "meta" }, "import 可能な Point Placemark はありません。")
+                ? React.createElement("p", { className: "meta" }, t("import 可能な Point Placemark はありません。"))
                 : React.createElement("div", { className: "related-list" }, preview.items.map((item) =>
                     React.createElement("label", { key: item.sourceIndex, className: "related-item kml-candidate" },
                         React.createElement("input", {
@@ -918,19 +872,19 @@ export function KmlTransferPanel({ areas, spots, currentUser, onImported, onMess
                         React.createElement("span", null,
                         React.createElement("strong", null, item.name),
                         React.createElement("p", { className: "meta" }, `${formatCoordinate(item.latitude)}, ${formatCoordinate(item.longitude)} / ${formatAreaName(item.areaCode, areas)}`),
-                        item.nearbySpots?.length ? React.createElement("p", { className: "meta" }, `近くの既存Spot: ${item.nearbySpots.map((spot) => `${spot.name}（${Math.round(spot.distanceMeters)}m）`).join("、")}。追加する場合はチェックしてください。`) : null,
+                        item.nearbySpots?.length ? React.createElement("p", { className: "meta" }, t("近くの既存Spot: {0}。追加する場合はチェックしてください。", item.nearbySpots.map((spot) => `${spot.name}（${Math.round(spot.distanceMeters)}m）`).join(", "))) : null,
                         item.warnings?.length ? React.createElement("ul", { className: "warning-list" },
-                            item.warnings.map((warning, warningIndex) => React.createElement("li", { key: warningIndex }, warning))
+                            item.warnings.map((warning, warningIndex) => React.createElement("li", { key: warningIndex }, t(warning)))
                         ) : null)
                     )
                 )),
         ) : null
-        ) : React.createElement("p", { className: "meta" }, currentUser ? "KMLの取り込みには、先にVRChat表示名を登録してください。" : "KMLの取り込みには、ログインしてVRChat表示名を登録してください。")
+        ) : React.createElement("p", { className: "meta" }, currentUser ? t("KMLの取り込みには、先にVRChat表示名を登録してください。") : t("KMLの取り込みには、ログインしてVRChat表示名を登録してください。"))
         )
     );
 }
 
-function SpotForm({ draft, areas, isSaving, onChange, onUseMapCenter = null, onSubmit, onCancel, submitLabel = "Spot を登録" }) {
+function SpotForm({ draft, areas, isSaving, onChange, onUseMapCenter = null, onSubmit, onCancel, submitLabel = t("Spot を登録") }) {
     const update = (key) => (event) => onChange({ ...draft, [key]: event.target.value });
     const roundOnBlur = (key: "latitude" | "longitude") => (event: React.FocusEvent<HTMLInputElement>) => {
         const input = event.currentTarget;
@@ -943,28 +897,28 @@ function SpotForm({ draft, areas, isSaving, onChange, onUseMapCenter = null, onS
 
     return React.createElement("form", { className: "card form-grid", onSubmit },
         React.createElement("label", null,
-            "Spot 名",
+            t("Spot 名"),
             React.createElement("input", {
                 value: draft.name,
                 onChange: update("name"),
                 required: true,
                 maxLength: 200,
-                placeholder: "例: 秋葉原イベント会場"
+                placeholder: t("例: 秋葉原イベント会場")
             })
         ),
         React.createElement("label", null,
-            "説明 Markdown",
+            t("説明 Markdown"),
             React.createElement("textarea", {
                 value: draft.description,
                 onChange: update("description"),
                 required: true,
                 rows: 4,
-                placeholder: "例: ## 見出し\n- VRChat ワールド\n- 飲食店情報"
+                placeholder: t("例: ## 見出し\n- VRChat ワールド\n- 飲食店情報")
             })
         ),
         React.createElement("div", { className: "two-column" },
             React.createElement("label", null,
-                "緯度",
+                t("緯度"),
                 React.createElement("input", {
                     type: "number",
                     step: "any",
@@ -977,7 +931,7 @@ function SpotForm({ draft, areas, isSaving, onChange, onUseMapCenter = null, onS
                 })
             ),
             React.createElement("label", null,
-                "経度",
+                t("経度"),
                 React.createElement("input", {
                     type: "number",
                     step: "any",
@@ -991,22 +945,22 @@ function SpotForm({ draft, areas, isSaving, onChange, onUseMapCenter = null, onS
             )
         ),
         React.createElement("label", null,
-            "都道府県/地域",
+            t("都道府県/地域"),
             React.createElement("select", {
                 value: draft.areaCode,
                 onChange: update("areaCode"),
                 required: true
             },
-                draft.areaCode === "" ? React.createElement("option", { value: "", disabled: true }, "地域を選択してください") : !hasSelectedArea
+                draft.areaCode === "" ? React.createElement("option", { value: "", disabled: true }, t("地域を選択してください")) : !hasSelectedArea
                     ? React.createElement("option", { value: draft.areaCode }, formatAreaName(draft.areaCode, areas))
                     : null,
                 areas.map((area) => React.createElement("option", { key: area.areaCode, value: area.areaCode }, area.areaName))
             )
         ),
         React.createElement("div", { className: "actions" },
-            onUseMapCenter ? React.createElement("button", { type: "button", className: "secondary", onClick: onUseMapCenter }, "地図中心を座標に反映") : null,
-            React.createElement("button", { type: "submit", disabled: isSaving }, isSaving ? "保存中..." : submitLabel),
-            React.createElement("button", { type: "button", className: "secondary", onClick: onCancel }, "キャンセル")
+            onUseMapCenter ? React.createElement("button", { type: "button", className: "secondary", onClick: onUseMapCenter }, t("地図中心を座標に反映")) : null,
+            React.createElement("button", { type: "submit", disabled: isSaving }, isSaving ? t("保存中...") : submitLabel),
+            React.createElement("button", { type: "button", className: "secondary", onClick: onCancel }, t("キャンセル"))
         )
     );
 }
@@ -1031,15 +985,15 @@ function SpotDetails({ spot, details, areas, currentUser, registrantName, onCrea
     return React.createElement("section", { className: "card" },
         React.createElement("h3", null, spot.name),
         renderMarkdown(spot.description),
-        React.createElement("p", { className: "meta" }, `座標: ${formatCoordinate(spot.latitude)}, ${formatCoordinate(spot.longitude)}`),
-        React.createElement("p", { className: "meta" }, `地域: ${formatAreaName(spot.areaCode, areas)}`),
+        React.createElement("p", { className: "meta" }, t("座標: {0}, {1}", formatCoordinate(spot.latitude), formatCoordinate(spot.longitude))),
+        React.createElement("p", { className: "meta" }, t("地域: {0}", formatAreaName(spot.areaCode, areas))),
         currentUser?.hasVRChatDisplayName
             ? React.createElement("div", {
                 key: spot.id,
                 className: "spot-form-accordions"
             },
                 React.createElement(CollapsiblePanel, {
-                    title: "情報を追加",
+                    title: t("情報を追加"),
                     open: activeFormPanel === "add",
                     onToggle: () => togglePanel("add"),
                     contentId: `spot-add-${spot.id}`
@@ -1051,7 +1005,7 @@ function SpotDetails({ spot, details, areas, currentUser, registrantName, onCrea
                     onMessage
                 })),
                 canShowEdit ? React.createElement(CollapsiblePanel, {
-                    title: currentUser.isAdmin ? "管理者編集" : "登録者編集",
+                    title: currentUser.isAdmin ? t("管理者編集") : t("登録者編集"),
                     open: activeFormPanel === "edit",
                     onToggle: () => togglePanel("edit"),
                     contentId: `spot-edit-${spot.id}`
@@ -1072,10 +1026,10 @@ function SpotDetails({ spot, details, areas, currentUser, registrantName, onCrea
             : currentUser
                 ? React.createElement(ProfileRequiredNotice)
                 : React.createElement(LoginRequiredNotice),
-        React.createElement(RelatedSection, { title: "VRChat Worlds", items: worlds, render: renderWorld }),
-        React.createElement(RelatedSection, { title: "Place Infos", items: placeInfos, render: renderPlaceInfo }),
-        React.createElement(RelatedSection, { title: "Web Links", items: webLinks, render: renderWebLink }),
-        React.createElement(RelatedSection, { title: "Comments", items: comments, render: renderComment })
+        React.createElement(RelatedSection, { title: t("VRChatワールド"), items: worlds, render: renderWorld }),
+        React.createElement(RelatedSection, { title: t("場所情報"), items: placeInfos, render: renderPlaceInfo }),
+        React.createElement(RelatedSection, { title: t("Webリンク"), items: webLinks, render: renderWebLink }),
+        React.createElement(RelatedSection, { title: t("コメント"), items: comments, render: renderComment })
     );
 }
 
@@ -1113,15 +1067,15 @@ function CollapsiblePanel({
 
 function LoginRequiredNotice() {
     return React.createElement("div", { className: "content-form" },
-        React.createElement("p", { className: "meta" }, "関連情報の追加にはログインが必要です。"),
-        React.createElement("a", { className: "menu-button", href: "/auth/discord/login" }, "Discord ログイン")
+        React.createElement("p", { className: "meta" }, t("関連情報の追加にはログインが必要です。")),
+        React.createElement("a", { className: "menu-button", href: "/auth/discord/login" }, t("Discord ログイン"))
     );
 }
 
 function ProfileRequiredNotice() {
     return React.createElement("div", { className: "content-form" },
-        React.createElement("strong", null, "VRChat表示名を登録してください"),
-        React.createElement("p", { className: "meta" }, "投稿・編集を行う前に、メニューの「プロフィール設定」からVRChatのDisplay Nameを登録してください。")
+        React.createElement("strong", null, t("VRChat表示名を登録してください")),
+        React.createElement("p", { className: "meta" }, t("投稿・編集を行う前に、メニューの「プロフィール設定」からVRChatのDisplay Nameを登録してください。"))
     );
 }
 
@@ -1145,10 +1099,10 @@ function ProfileSettings({ currentUser, onUpdated, onCancel, onMessage }) {
     }
 
     return React.createElement("section", { className: "card profile-settings" },
-        React.createElement("p", { className: "eyebrow" }, "Public identity"),
-        React.createElement("h3", null, "VRChat表示名"),
+        React.createElement("p", { className: "eyebrow" }, t("公開プロフィール")),
+        React.createElement("h3", null, t("VRChat表示名")),
         React.createElement("p", { className: "meta" }, `Discord: ${currentUser?.username ?? ""}`),
-        React.createElement("p", { className: "meta" }, "VRChat内で頭上に表示されるDisplay Nameを入力してください。4〜15文字で、他の利用者と同じ名前は登録できません。"),
+        React.createElement("p", { className: "meta" }, t("VRChat内で頭上に表示されるDisplay Nameを入力してください。4〜15文字で、他の利用者と同じ名前は登録できません。")),
         React.createElement("form", { className: "form-grid", onSubmit: submit },
             React.createElement("label", null,
                 "VRChat Display Name",
@@ -1162,8 +1116,8 @@ function ProfileSettings({ currentUser, onUpdated, onCancel, onMessage }) {
                 })
             ),
             React.createElement("div", { className: "actions" },
-                React.createElement("button", { type: "submit", disabled: isSaving }, isSaving ? "保存中..." : "表示名を保存"),
-                React.createElement("button", { type: "button", className: "secondary", onClick: onCancel }, "戻る")
+                React.createElement("button", { type: "submit", disabled: isSaving }, isSaving ? t("保存中...") : t("表示名を保存")),
+                React.createElement("button", { type: "button", className: "secondary", onClick: onCancel }, t("戻る"))
             )
         )
     );
@@ -1173,7 +1127,7 @@ function RelatedSection({ title, items, render }) {
     return React.createElement("div", { className: "related-list" },
         React.createElement("h3", null, title),
         items.length === 0
-            ? React.createElement("p", { className: "meta" }, "まだ登録されていません。")
+            ? React.createElement("p", { className: "meta" }, t("まだ登録されていません。"))
             : items.map((item) => React.createElement("div", { key: item.id, className: "related-item" }, render(item)))
     );
 }
@@ -1254,7 +1208,7 @@ function AddContentForms({ spot, registrantName, onCreated, onSaved, onMessage }
 
             await onCreated(spot.id);
             onSaved();
-            onMessage("追加しました。");
+            onMessage(t("追加しました。"));
         } catch (error) {
             onMessage(error.message);
         } finally {
@@ -1264,17 +1218,17 @@ function AddContentForms({ spot, registrantName, onCreated, onSaved, onMessage }
 
     return React.createElement("form", { className: "content-form", onSubmit: submit },
         React.createElement("div", { className: "segmented" },
-            React.createElement("button", { type: "button", className: kind === "world" ? "" : "secondary", onClick: () => setKind("world") }, "VRChat World"),
-            React.createElement("button", { type: "button", className: kind === "placeInfo" ? "" : "secondary", onClick: () => setKind("placeInfo") }, "場所情報"),
-            React.createElement("button", { type: "button", className: kind === "webLink" ? "" : "secondary", onClick: () => setKind("webLink") }, "Webリンク"),
-            React.createElement("button", { type: "button", className: kind === "comment" ? "" : "secondary", onClick: () => setKind("comment") }, "コメント")
+            React.createElement("button", { type: "button", className: kind === "world" ? "" : "secondary", onClick: () => setKind("world") }, t("VRChatワールド")),
+            React.createElement("button", { type: "button", className: kind === "placeInfo" ? "" : "secondary", onClick: () => setKind("placeInfo") }, t("場所情報")),
+            React.createElement("button", { type: "button", className: kind === "webLink" ? "" : "secondary", onClick: () => setKind("webLink") }, t("Webリンク")),
+            React.createElement("button", { type: "button", className: kind === "comment" ? "" : "secondary", onClick: () => setKind("comment") }, t("コメント"))
         ),
         kind === "world" ? React.createElement(WorldFields, { value: world, onChange: setWorld }) : null,
         kind === "placeInfo" ? React.createElement(PlaceInfoFields, { value: placeInfo, onChange: setPlaceInfo }) : null,
         kind === "webLink" ? React.createElement(WebLinkFields, { value: webLink, onChange: setWebLink }) : null,
         kind === "comment" ? React.createElement(CommentFields, { value: comment, onChange: setComment }) : null,
-        React.createElement("p", { className: "meta" }, `追加ユーザー: ${registrantName}`),
-        React.createElement("button", { type: "submit", disabled: isSaving }, isSaving ? "追加中..." : "右ペインに追加")
+        React.createElement("p", { className: "meta" }, t("追加ユーザー: {0}", registrantName)),
+        React.createElement("button", { type: "submit", disabled: isSaving }, isSaving ? t("追加中...") : t("右ペインに追加"))
     );
 }
 
@@ -1286,11 +1240,11 @@ export function AdminPanel({ spot, worlds, placeInfos, webLinks, comments, areas
     const editableComments = editableItems(comments);
 
     return React.createElement("section", { className: "admin-panel" },
-        React.createElement("p", { className: "eyebrow" }, currentUser.isAdmin ? "Admin edit" : "Owner edit"),
-        React.createElement("h3", null, currentUser.isAdmin ? "管理者編集" : "登録者編集"),
+        React.createElement("p", { className: "eyebrow" }, currentUser.isAdmin ? t("管理者編集") : t("登録者編集")),
+        React.createElement("h3", null, currentUser.isAdmin ? t("管理者編集") : t("登録者編集")),
         React.createElement("p", { className: "meta" }, currentUser.isAdmin
-            ? "管理者として Spot と関連データを編集・削除できます。"
-            : "あなたが登録した Spot と関連データを編集できます。削除は管理者のみ可能です。"),
+            ? t("管理者として Spot と関連データを編集・削除できます。")
+            : t("あなたが登録した Spot と関連データを編集できます。削除は管理者のみ可能です。")),
         canEditItem(spot) ? React.createElement(AdminSpotEditor, { spot, areas, canDelete, onChanged, onDeleted, onSaved, onMessage }) : null,
         React.createElement(AdminWorldSection, { items: editableWorlds, canDelete, onChanged: () => onChanged(spot.id), onSaved, onMessage }),
         React.createElement(AdminPlaceInfoSection, { items: editablePlaceInfos, canDelete, onChanged: () => onChanged(spot.id), onSaved, onMessage }),
@@ -1323,7 +1277,7 @@ function AdminSpotEditor({ spot, areas, canDelete, onChanged, onDeleted, onSaved
             });
             await onChanged(updated.id);
             onSaved();
-            onMessage("Spot を更新しました。");
+            onMessage(t("Spot を更新しました。"));
         } catch (error) {
             onMessage(error.message);
         } finally {
@@ -1332,7 +1286,7 @@ function AdminSpotEditor({ spot, areas, canDelete, onChanged, onDeleted, onSaved
     }
 
     async function remove() {
-        if (!confirm("この Spot を削除します。関連データが残っている場合は削除できません。よろしいですか？")) {
+        if (!confirm(t("この Spot を削除します。関連データが残っている場合は削除できません。よろしいですか？"))) {
             return;
         }
 
@@ -1342,7 +1296,7 @@ function AdminSpotEditor({ spot, areas, canDelete, onChanged, onDeleted, onSaved
         try {
             await deleteSpot({ id: spot.id });
             await onDeleted();
-            onMessage("Spot を削除しました。");
+            onMessage(t("Spot を削除しました。"));
         } catch (error) {
             onMessage(error.message);
         } finally {
@@ -1351,7 +1305,7 @@ function AdminSpotEditor({ spot, areas, canDelete, onChanged, onDeleted, onSaved
     }
 
     return React.createElement("div", { className: "admin-card" },
-        React.createElement("h4", null, "Spot"),
+        React.createElement("h4", null, t("地点")),
         React.createElement(SpotForm, {
             draft,
             areas,
@@ -1359,15 +1313,15 @@ function AdminSpotEditor({ spot, areas, canDelete, onChanged, onDeleted, onSaved
             onChange: setDraft,
             onSubmit: submit,
             onCancel: () => setDraft(createSpotDraft(spot)),
-            submitLabel: "Spot を更新"
+            submitLabel: t("Spot を更新")
         }),
-        canDelete ? React.createElement("button", { type: "button", className: "danger", onClick: remove, disabled: isSaving }, "Spot を削除") : null
+        canDelete ? React.createElement("button", { type: "button", className: "danger", onClick: remove, disabled: isSaving }, t("Spot を削除")) : null
     );
 }
 
 function AdminWorldSection({ items, canDelete, onChanged, onSaved, onMessage }) {
     return React.createElement(AdminEditableSection, {
-        title: "VRChat Worlds",
+        title: t("VRChatワールド"),
         items,
         getLabel: (world) => world.name,
         createDraft: createWorldDraft,
@@ -1394,7 +1348,7 @@ function AdminWorldSection({ items, canDelete, onChanged, onSaved, onMessage }) 
 
 function AdminPlaceInfoSection({ items, canDelete, onChanged, onSaved, onMessage }) {
     return React.createElement(AdminEditableSection, {
-        title: "Place Infos",
+        title: t("場所情報"),
         items,
         getLabel: (placeInfo) => placeInfo.name,
         createDraft: createPlaceInfoDraft,
@@ -1415,7 +1369,7 @@ function AdminPlaceInfoSection({ items, canDelete, onChanged, onSaved, onMessage
 
 function AdminWebLinkSection({ items, canDelete, onChanged, onSaved, onMessage }) {
     return React.createElement(AdminEditableSection, {
-        title: "Web Links",
+        title: t("Webリンク"),
         items,
         getLabel: (webLink) => webLink.siteName,
         createDraft: createWebLinkDraft,
@@ -1435,7 +1389,7 @@ function AdminWebLinkSection({ items, canDelete, onChanged, onSaved, onMessage }
 
 function AdminCommentSection({ items, canDelete, onChanged, onSaved, onMessage }) {
     return React.createElement(AdminEditableSection, {
-        title: "Comments",
+        title: t("コメント"),
         items,
         getLabel: (comment) => comment.comments.slice(0, 40) || comment.id,
         createDraft: (comment) => ({ comments: comment.comments }),
@@ -1476,7 +1430,7 @@ function AdminEditableSection({ title, items, getLabel, createDraft, renderForm,
             setDraft(null);
             await onChanged();
             onSaved();
-            onMessage(`${title} を更新しました。`);
+            onMessage(t("{0} を更新しました。", title));
         } catch (error) {
             onMessage(error.message);
         } finally {
@@ -1485,7 +1439,7 @@ function AdminEditableSection({ title, items, getLabel, createDraft, renderForm,
     }
 
     async function remove(item) {
-        if (!confirm(`${getLabel(item)} を削除します。よろしいですか？`)) {
+        if (!confirm(t("{0} を削除します。よろしいですか？", getLabel(item)))) {
             return;
         }
 
@@ -1495,7 +1449,7 @@ function AdminEditableSection({ title, items, getLabel, createDraft, renderForm,
         try {
             await onDelete(item);
             await onChanged();
-            onMessage(`${title} を削除しました。`);
+            onMessage(t("{0} を削除しました。", title));
         } catch (error) {
             onMessage(error.message);
         } finally {
@@ -1506,21 +1460,21 @@ function AdminEditableSection({ title, items, getLabel, createDraft, renderForm,
     return React.createElement("div", { className: "admin-card" },
         React.createElement("h4", null, title),
         items.length === 0
-            ? React.createElement("p", { className: "meta" }, "編集可能な対象データはありません。")
+            ? React.createElement("p", { className: "meta" }, t("編集可能な対象データはありません。"))
             : items.map((item) => React.createElement("div", { key: item.id, className: "admin-row" },
                 editingId === item.id
                     ? React.createElement("form", { className: "content-form", onSubmit: (event) => submit(event, item) } as React.FormHTMLAttributes<HTMLFormElement>,
                         renderForm(draft, setDraft),
                         React.createElement("div", { className: "actions" },
-                            React.createElement("button", { type: "submit", disabled: isSaving }, isSaving ? "保存中..." : "更新"),
-                            React.createElement("button", { type: "button", className: "secondary", onClick: () => setEditingId(null), disabled: isSaving }, "キャンセル")
+                            React.createElement("button", { type: "submit", disabled: isSaving }, isSaving ? t("保存中...") : t("更新")),
+                            React.createElement("button", { type: "button", className: "secondary", onClick: () => setEditingId(null), disabled: isSaving }, t("キャンセル"))
                         )
                     )
                     : React.createElement(React.Fragment, null,
                         React.createElement("p", { className: "meta" }, getLabel(item)),
                         React.createElement("div", { className: "actions" },
-                            React.createElement("button", { type: "button", className: "secondary", onClick: () => beginEdit(item), disabled: isSaving }, "編集"),
-                            canDelete ? React.createElement("button", { type: "button", className: "danger", onClick: () => remove(item), disabled: isSaving }, "削除") : null
+                            React.createElement("button", { type: "button", className: "secondary", onClick: () => beginEdit(item), disabled: isSaving }, t("編集")),
+                            canDelete ? React.createElement("button", { type: "button", className: "danger", onClick: () => remove(item), disabled: isSaving }, t("削除")) : null
                         )
                     )
             ))
@@ -1531,13 +1485,13 @@ function WorldFields({ value, onChange }) {
     const update = (key) => (event) => onChange({ ...value, [key]: event.target.type === "checkbox" ? event.target.checked : event.target.value });
 
     return React.createElement("div", { className: "form-grid" },
-        React.createElement("label", null, "VRChat World ID または URL", React.createElement("input", { value: value.vrChatWorldId, onChange: update("vrChatWorldId"), required: true, placeholder: "wrld_... または https://vrchat.com/home/world/wrld_.../info" })),
-        React.createElement("label", null, "ワールド名", React.createElement("input", { value: value.name, onChange: update("name"), required: true })),
+        React.createElement("label", null, t("VRChat World ID または URL"), React.createElement("input", { value: value.vrChatWorldId, onChange: update("vrChatWorldId"), required: true, placeholder: t("wrld_... または https://vrchat.com/home/world/wrld_.../info") })),
+        React.createElement("label", null, t("ワールド名"), React.createElement("input", { value: value.name, onChange: update("name"), required: true })),
         React.createElement("div", { className: "two-column" },
-            React.createElement("label", null, "推奨人数", React.createElement("input", { type: "number", min: "0", value: value.recommendedCapacity, onChange: update("recommendedCapacity"), required: true })),
-            React.createElement("label", null, "最大人数", React.createElement("input", { type: "number", min: "0", value: value.capacity, onChange: update("capacity"), required: true }))
+            React.createElement("label", null, t("推奨人数"), React.createElement("input", { type: "number", min: "0", value: value.recommendedCapacity, onChange: update("recommendedCapacity"), required: true })),
+            React.createElement("label", null, t("最大人数"), React.createElement("input", { type: "number", min: "0", value: value.capacity, onChange: update("capacity"), required: true }))
         ),
-        React.createElement("label", null, "説明", React.createElement("textarea", { value: value.description, onChange: update("description"), required: true, rows: 3 })),
+        React.createElement("label", null, t("説明"), React.createElement("textarea", { value: value.description, onChange: update("description"), required: true, rows: 3 })),
         React.createElement("div", { className: "check-row" },
             React.createElement("label", null, React.createElement("input", { type: "checkbox", checked: value.pc, onChange: update("pc") }), "PC"),
             React.createElement("label", null, React.createElement("input", { type: "checkbox", checked: value.android, onChange: update("android") }), "Android"),
@@ -1550,7 +1504,7 @@ function WorldFields({ value, onChange }) {
                     checked: value.isPrivate,
                     onChange: update("isPrivate")
                 }),
-                "VRChat上で非公開（private release）"
+                t("VRChat上で非公開（private release）")
             )
         )
     );
@@ -1560,9 +1514,9 @@ function PlaceInfoFields({ value, onChange }) {
     const update = (key) => (event) => onChange({ ...value, [key]: event.target.value });
 
     return React.createElement("div", { className: "form-grid" },
-        React.createElement("label", null, "場所名", React.createElement("input", { value: value.name, onChange: update("name"), required: true })),
-        React.createElement("label", null, "所在地", React.createElement("input", { value: value.address, onChange: update("address"), required: true })),
-        React.createElement("label", null, "営業情報 Markdown", React.createElement("textarea", { value: value.businessInformation, onChange: update("businessInformation"), required: true, rows: 4, placeholder: "- 昼: 11:00-14:00\n- 夜: 17:00-22:00\n- 定休日: 火曜" }))
+        React.createElement("label", null, t("場所名"), React.createElement("input", { value: value.name, onChange: update("name"), required: true })),
+        React.createElement("label", null, t("所在地"), React.createElement("input", { value: value.address, onChange: update("address"), required: true })),
+        React.createElement("label", null, t("営業情報 Markdown"), React.createElement("textarea", { value: value.businessInformation, onChange: update("businessInformation"), required: true, rows: 4, placeholder: t("- 昼: 11:00-14:00\n- 夜: 17:00-22:00\n- 定休日: 火曜") }))
     );
 }
 
@@ -1570,14 +1524,14 @@ function WebLinkFields({ value, onChange }) {
     const update = (key) => (event) => onChange({ ...value, [key]: event.target.value });
 
     return React.createElement("div", { className: "form-grid" },
-        React.createElement("label", null, "サイト名", React.createElement("input", { value: value.siteName, onChange: update("siteName"), required: true, placeholder: "公式サイト / 食べログ / X など" })),
+        React.createElement("label", null, t("サイト名"), React.createElement("input", { value: value.siteName, onChange: update("siteName"), required: true, placeholder: t("公式サイト / 食べログ / X など") })),
         React.createElement("label", null, "URL", React.createElement("input", { type: "url", value: value.url, onChange: update("url"), required: true }))
     );
 }
 
 function CommentFields({ value, onChange }) {
     return React.createElement("label", null,
-        "コメント Markdown",
+        t("コメント Markdown"),
         React.createElement("textarea", { value, onChange: (event) => onChange(event.target.value), required: true, rows: 4 } as React.TextareaHTMLAttributes<HTMLTextAreaElement>)
     );
 }
@@ -1585,31 +1539,31 @@ function CommentFields({ value, onChange }) {
 function SearchPanel({ query, resultCount, onChange, onSubmit, onClear, onFind, canRegister, finding, candidateCount, hasFilter, compact = false }) {
     return React.createElement("form", { className: compact ? "top-search-form" : "card search-card", onSubmit },
         React.createElement("label", { className: compact ? "top-search-label" : undefined },
-            "Spot 検索",
+            t("Spot 検索"),
             React.createElement("input", {
                 type: "search",
                 value: query,
                 onChange: (event) => onChange(event.target.value),
-                placeholder: "スポット名・説明、または登録したい地名"
+                placeholder: t("スポット名・説明、または登録したい地名")
             })
         ),
         compact
-            ? React.createElement("span", { className: "top-search-count", "aria-live": "polite" }, candidateCount ? `候補 ${candidateCount} 件` : `${resultCount} spots`)
+            ? React.createElement("span", { className: "top-search-count", "aria-live": "polite" }, candidateCount ? t("候補 {0} 件", candidateCount) : t("Spot {0} 件", resultCount))
             : React.createElement("p", { className: "meta" },
                 query.trim()
-                    ? `検索結果: ${resultCount} 件`
-                    : `表示中: ${resultCount} 件`
+                    ? t("検索結果: {0} 件", resultCount)
+                    : t("表示中: {0} 件", resultCount)
             ),
         React.createElement("div", { className: compact ? "top-search-actions" : "actions" },
-            React.createElement("button", { type: "submit" }, "既存検索"),
+            React.createElement("button", { type: "submit" }, t("既存検索")),
             React.createElement("button", {
                 type: "button", onClick: onFind, disabled: !canRegister || finding || !query.trim() || query.trim().length > 200,
-                title: "ログイン・VRChat表示名登録後に地名を検索できます"
-            }, finding ? "検索中…" : "新規登録"),
-            React.createElement("button", { type: "button", className: "secondary", onClick: onClear, disabled: !query.trim() && !candidateCount && !finding && !hasFilter }, "クリア")
+                title: t("ログイン・VRChat表示名登録後に地名を検索できます")
+            }, finding ? t("検索中…") : t("新規登録")),
+            React.createElement("button", { type: "button", className: "secondary", onClick: onClear, disabled: !query.trim() && !candidateCount && !finding && !hasFilter }, t("クリア"))
         ),
         React.createElement("small", { className: "search-credit" },
-            "新規登録時のみ検索語を Nominatim に送信します。個人情報は入力しないでください。 ",
+            t("新規登録時のみ検索語を Nominatim に送信します。個人情報は入力しないでください。 "),
             React.createElement("a", { href: "https://www.openstreetmap.org/copyright", target: "_blank", rel: "noopener noreferrer" },
                 "© OpenStreetMap contributors")
         )
@@ -1618,12 +1572,12 @@ function SearchPanel({ query, resultCount, onChange, onSubmit, onClear, onFind, 
 
 function EmptyState({ onReload, currentUser, onOpenProfile }) {
     return React.createElement("section", { className: "card" },
-        React.createElement("h3", null, "Spot を選択してください"),
-        React.createElement("p", { className: "meta" }, "地図上の marker をクリックすると詳細が表示されます。新しい Spot は地図を右クリックして登録します。"),
+        React.createElement("h3", null, t("Spot を選択してください")),
+        React.createElement("p", { className: "meta" }, t("地図上の marker をクリックすると詳細が表示されます。新しい Spot は地図を右クリックして登録します。")),
         currentUser && !currentUser.hasVRChatDisplayName
-            ? React.createElement("button", { type: "button", onClick: onOpenProfile }, "VRChat表示名を登録")
+            ? React.createElement("button", { type: "button", onClick: onOpenProfile }, t("VRChat表示名を登録"))
             : null,
-        React.createElement("button", { type: "button", className: "secondary", onClick: onReload }, "Spot を再読み込み")
+        React.createElement("button", { type: "button", className: "secondary", onClick: onReload }, t("Spot を再読み込み"))
     );
 }
 
@@ -1675,9 +1629,9 @@ function SpotList({ spots, areas, selectedSpotId, resetKey, onSelect }) {
     }
 
     return React.createElement("section", { className: "card" },
-        React.createElement("h3", null, "Spot 一覧"),
+        React.createElement("h3", null, t("Spot 一覧")),
         spots.length === 0
-            ? React.createElement("p", { className: "meta" }, "登録済み Spot はありません。")
+            ? React.createElement("p", { className: "meta" }, t("登録済み Spot はありません。"))
             : React.createElement("div", { className: "spot-region-list" }, groups.map((group) => {
                 const isOpen = openCategories.has(group.key);
                 const panelId = `spot-region-${group.key}`;
@@ -1721,8 +1675,8 @@ function renderWorld(world) {
             fallbackTitle: world.name,
             fallbackDescription: world.description
         }),
-        React.createElement("p", { className: "meta" }, `追加ユーザー: ${world.registeredByDisplayName}`),
-        React.createElement("p", { className: "meta" }, `人数: ${world.recommendedCapacity} 推奨 / ${world.capacity} 最大`),
+        React.createElement("p", { className: "meta" }, t("追加ユーザー: {0}", world.registeredByDisplayName)),
+        React.createElement("p", { className: "meta" }, t("人数: {0} 推奨 / {1} 最大", world.recommendedCapacity, world.capacity)),
         React.createElement("p", { className: "meta" }, `Platform: ${platformLabel(world)}`)
     );
 }
@@ -1730,7 +1684,7 @@ function renderWorld(world) {
 function renderPlaceInfo(placeInfo) {
     return React.createElement(React.Fragment, null,
         React.createElement("strong", null, placeInfo.name),
-        React.createElement("p", { className: "meta" }, `追加ユーザー: ${placeInfo.registeredByDisplayName}`),
+        React.createElement("p", { className: "meta" }, t("追加ユーザー: {0}", placeInfo.registeredByDisplayName)),
         React.createElement("p", { className: "meta" }, placeInfo.address),
         renderMarkdown(placeInfo.businessInformation)
     );
@@ -1742,7 +1696,7 @@ function renderWebLink(webLink) {
             url: webLink.url,
             fallbackTitle: webLink.siteName
         }),
-        React.createElement("p", { className: "meta" }, `追加ユーザー: ${webLink.registeredByDisplayName}`)
+        React.createElement("p", { className: "meta" }, t("追加ユーザー: {0}", webLink.registeredByDisplayName))
     );
 }
 
@@ -1787,7 +1741,7 @@ function OgpPreviewCard({ url, fallbackTitle, fallbackDescription = "" }) {
 function renderComment(comment) {
     return React.createElement(React.Fragment, null,
         renderMarkdown(comment.comments),
-        React.createElement("p", { className: "meta" }, `追加ユーザー: ${comment.registeredByDisplayName}`)
+        React.createElement("p", { className: "meta" }, t("追加ユーザー: {0}", comment.registeredByDisplayName))
     );
 }
 
@@ -1848,7 +1802,7 @@ async function importKmlSpots(payload) {
     return unwrap(body);
 }
 
-async function exportKmlSpots(payload) {
+export async function exportKmlSpots(payload) {
     const body = await postJson("/spots/export/kml", payload);
     return unwrap(body);
 }
@@ -1937,11 +1891,12 @@ export async function postJson(url, payload) {
 
     if (!response.ok) {
         if (url === "/locations/search") {
-            if (response.status === 429) throw new Error("検索が集中しています。少し待ってから再検索してください。");
-            if (response.status >= 500) throw new Error("現在、候補地を検索できません。地図の右クリックでも登録できます。");
+            if (response.status === 429) throw new Error(t("検索が集中しています。少し待ってから再検索してください。"));
+            if (response.status >= 500) throw new Error(t("現在、候補地を検索できません。地図の右クリックでも登録できます。"));
         }
         const problem = await response.json().catch(() => null);
-        throw new Error(problem?.title ?? problem?.detail ?? `${url} failed with ${response.status}`);
+        const detail = problem?.detail ?? problem?.title;
+        throw new Error(typeof detail === "string" ? t(detail) : t("リクエスト失敗（{0}）", response.status));
     }
 
     return response.json();
@@ -1958,12 +1913,12 @@ function readFileAsBase64(file) {
             const result = String(reader.result ?? "");
             resolve(result.includes(",") ? result.split(",", 2)[1] : result);
         });
-        reader.addEventListener("error", () => reject(new Error("ファイルを読み込めませんでした。")));
+        reader.addEventListener("error", () => reject(new Error(t("ファイルを読み込めませんでした。"))));
         reader.readAsDataURL(file);
     });
 }
 
-function downloadText(content, fileName, contentType) {
+export function downloadText(content, fileName, contentType) {
     const blob = new Blob([content], { type: contentType });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
@@ -1980,7 +1935,7 @@ function formatCoordinate(value) {
 export function formatAreaName(areaCode, areas) {
     const numericAreaCode = Number(areaCode);
     const area = areas.find((item) => item.areaCode === numericAreaCode);
-    return area ? area.areaName : `未定義エリア (${numericAreaCode})`;
+    return area ? area.areaName : t("未定義エリア ({0})", numericAreaCode);
 }
 
 function getLinkedSpotId() {
@@ -2052,7 +2007,7 @@ function createEmptyPlaceInfo() {
     return {
         name: "",
         address: "",
-        businessInformation: "- 昼: 11:00-14:00\n- 夜: 17:00-22:00\n- 定休日: 不定休"
+        businessInformation: t("- 昼: 11:00-14:00\n- 夜: 17:00-22:00\n- 定休日: 不定休")
     };
 }
 
@@ -2097,7 +2052,7 @@ function platformLabel(world) {
         world.pc ? "PC" : null,
         world.android ? "Android" : null,
         world.ios ? "iOS" : null
-    ].filter(Boolean).join(" / ") || "未設定";
+    ].filter(Boolean).join(" / ") || t("未設定");
 }
 
 function emptyToNull(value) {

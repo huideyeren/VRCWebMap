@@ -1,3 +1,4 @@
+import { locale, t } from "./i18n.ts";
 const UndefinedCategoryKey = "undefined";
 
 type SpotWithAreaCode = {
@@ -49,7 +50,7 @@ export function groupSpotsByArea(
         const key = area ? String(area.category) : UndefinedCategoryKey;
         const group = groups.get(key) ?? {
             key,
-            name: area?.categoryName ?? "未定義地域",
+            name: area?.categoryName ?? t("未定義地域"),
             order: area?.categoryOrder ?? Number.MAX_SAFE_INTEGER,
             spots: []
         };
@@ -61,5 +62,5 @@ export function groupSpotsByArea(
     return [...groups.values()]
         .sort((left, right) =>
             left.order - right.order ||
-            left.name.localeCompare(right.name, "ja"));
+            left.name.localeCompare(right.name, locale));
 }

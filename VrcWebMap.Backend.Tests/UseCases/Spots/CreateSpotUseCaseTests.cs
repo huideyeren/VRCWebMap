@@ -30,6 +30,9 @@ public sealed class CreateSpotUseCaseTests
         Assert.NotNull(result.Value);
         Assert.Equal("Owner", result.Value.Spot.RegisteredByDisplayName);
         Assert.True(result.Value.Spot.CanEdit);
+        Assert.NotNull(result.Value.Spot.RegisteredAt);
+        Assert.Equal(TimeSpan.Zero, result.Value.Spot.RegisteredAt.Value.Offset);
+        Assert.Equal(result.Value.Spot.RegisteredAt, Assert.Single(repository.SavedSpots).RegisteredAt);
         Assert.Equal("テストスポット", result.Value.Spot.Name);
         Assert.Equal(35.681236, result.Value.Spot.Latitude);
         Assert.Equal(139.767125, result.Value.Spot.Longitude);

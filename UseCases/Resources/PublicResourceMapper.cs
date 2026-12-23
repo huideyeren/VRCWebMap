@@ -35,7 +35,8 @@ public sealed class PublicResourceMapper(
             ResolveDisplayName(spot.RegisteredByUserId),
             CanEdit(spot.RegisteredByUserId),
             hasVRChatWorld,
-            hasPlaceInfo);
+            hasPlaceInfo,
+            spot.RegisteredAt);
 
     /// <summary>
     /// VRChatワールドを公開DTOへ変換します。

@@ -20,7 +20,8 @@ namespace VrcWebMap.Backend.UseCases.Spots;
 public sealed class ImportKmlSpotsUseCase(
     ISpotRepository spots,
     IDiscordUserRepository users,
-    ICurrentActorAccessor currentActor)
+    ICurrentActorAccessor currentActor,
+    AreaBoundaries? boundaries = null)
     : IUseCase<ImportKmlSpots.Request, ImportKmlSpots.Response>
 {
     public Task<KawaResult<ImportKmlSpots.Response>> ExecuteAsync(
@@ -33,7 +34,7 @@ public sealed class ImportKmlSpotsUseCase(
             return Task.FromResult(KawaResult<ImportKmlSpots.Response>.Failure(actorError));
         }
 
-        var parseResult = KmlSpotImportParser.Parse(request.FileName, request.ContentBase64, request.DefaultAreaCode);
+        var parseResult = KmlSpotImportParser.Parse(request.FileName, request.ContentBase64, request.DefaultAreaCode, boundaries);
         if (parseResult.ErrorMessage is not null)
         {
             return Task.FromResult(KawaResult<ImportKmlSpots.Response>.Failure(
@@ -75,6 +76,7 @@ public sealed class ImportKmlSpotsUseCase(
                 new([], parseResult.Warnings, parseResult.UnsupportedPlacemarkCount, reconfirmationItems)));
         }
 
+        var registeredAt = DateTimeOffset.UtcNow;
         var importedSpots = new List<Spot>();
         foreach (var item in selectedItems)
         {
@@ -85,7 +87,8 @@ public sealed class ImportKmlSpotsUseCase(
                 item.Latitude,
                 item.Longitude,
                 item.AreaCode,
-                item.Description.Trim());
+                item.Description.Trim(),
+                registeredAt);
             spots.Upsert(spot);
             importedSpots.Add(spot);
         }

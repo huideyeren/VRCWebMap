@@ -784,15 +784,6 @@ button.collapsible-form-heading:focus-visible {
     margin: 0;
 }
 
-.kml-export-list {
-    display: grid;
-    gap: 7px;
-    max-height: 240px;
-    overflow: auto;
-    padding: 2px;
-}
-
-.kml-choice,
 .kml-candidate {
     display: flex;
     align-items: flex-start;
@@ -1734,4 +1725,97 @@ body[data-app="portal"] {
     .top-search-form { grid-template-columns: minmax(0, 1fr) auto; flex: 0 0 auto; width: 100%; }
     .top-search-actions { grid-column: 1 / -1; gap: 4px; flex-wrap: wrap; }
     .top-search-actions button { flex: 1; padding-inline: 6px; }
+}
+
+.language-switch {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    max-width: 100%;
+}
+.language-switch select {
+    width: auto;
+    max-width: 100%;
+    flex: 1 1 10rem;
+    min-height: 42px;
+}
+.menu-panel {
+    max-height: min(72dvh, 44rem);
+    overflow-y: auto;
+}
+.menu-panel .menu-button, .menu-panel button {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.export-page .admin-console-header h1 {
+    font-size: clamp(1.6rem, 3vw, 3rem);
+    overflow-wrap: anywhere;
+}
+.export-page .admin-table-section {
+    border-radius: 0;
+    border-block: none;
+}
+.export-tools {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    padding: 12px 16px;
+}
+.export-page footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    border: 1px solid var(--line);
+    border-radius: 0 0 18px 18px;
+    background: var(--panel-strong);
+    box-shadow: 0 -6px 16px #26302312;
+}
+.export-page footer button {
+    margin-inline-start: auto;
+}
+.export-page .admin-table {
+    min-width: 0;
+    table-layout: fixed;
+}
+.export-page th:first-child {
+    width: 60%;
+}
+.export-page .admin-table td {
+    overflow-wrap: anywhere;
+}
+.export-page td label, .export-tools label {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    cursor: pointer;
+}
+.export-page input[type=checkbox] {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    accent-color: var(--accent);
+}
+.export-page td small {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    color: var(--muted);
+    font-weight: normal;
+}
+.export-page .chosen {
+    background: rgba(13,112,88,.09);
+}
+.export-empty { padding: 20px; text-align: center; }
+@media (max-width: 760px) {
+    .export-page .admin-console-header { flex-direction: column; align-items: stretch; }
+    .export-page .admin-filter-bar { grid-template-columns: 1fr; }
+    .export-page .admin-table th { white-space: normal; overflow-wrap: anywhere; }
+    .export-page th:first-child { width: 50%; }
+    .export-page .admin-table :is(th, td) { padding: 10px 5px; }
+    .export-page td label { gap: 6px; }
+    .export-page footer { font-size: .85rem; }
 }

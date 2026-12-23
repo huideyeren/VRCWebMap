@@ -63,7 +63,9 @@
             <h2>7. KML/KMZ を取り込む・出力する</h2>
             <p>地図画面の「KMLで移行・出力」から、Google My Maps や uMap と共通で使えるKMLを扱えます。KML/KMZの取り込みにはログインとVRChat表示名の登録が必要です。</p>
             <p>取り込みでは、まず「Preview」で候補を確認します。既存Spotから50m以内の候補は重複の可能性があるため最初は選択されません。内容を確認して必要な候補だけチェックし、「Import」を押してください。実行直前に近くのSpotが増えていた場合は、保存せず再確認を求めます。</p>
-            <p>Spotを選んでKML出力すると、Google My Maps や uMap へ取り込めます。各Spotには出典、登録者名、元Spotへのリンクを含めます。OpenStreetMap本体へ自動投稿は行いません。1ファイルあたり最大 5,000 件の Point Placemark を読み込めます。KML の coordinates は WGS84 の <code>longitude,latitude[,altitude]</code> として読み込みます。LineString、Polygon、MultiGeometry、NetworkLink、外部参照は現在未対応です。</p>
+            <p>メニューまたは「KMLで移行・出力」から<a href="/kml-export.html">KMLエクスポート</a>を開くと、地図の検索条件にかかわらず全地点が表示されます。地点名・説明の検索欄では、スペースで区切ったすべての語を含む地点を探せます。地域や都道府県でも絞り込めます。</p>
+            <p>「表示中を全選択」は現在の検索結果を選択に追加します。条件を変更しても選択は残ります。出力前に「絞り込みを解除」して「選択中のみ」をオンにすると、対象をすべて確認できます。「選択をクリア」は表示外を含む全地点の選択を解除します。</p>
+            <p>Spotを選んでKML出力すると、Google My Maps や uMap へ取り込めます。各Spotには出典、登録者名、登録日時（日本時間）、元Spotへのリンクを含めます。KMLから取り込んだ地点はこの地図に取り込んだ時刻を使います。記録のない既存地点は「不明」と表示します。OpenStreetMap本体へ自動投稿は行いません。1ファイルあたり最大 5,000 件の Point Placemark を読み込めます。KML の coordinates は WGS84 の <code>longitude,latitude[,altitude]</code> として読み込みます。LineString、Polygon、MultiGeometry、NetworkLink、外部参照は現在未対応です。</p>
         </section>
 
         <section>

@@ -25,7 +25,8 @@ internal static partial class KmlSpotImportParser
     /// <param name="contentBase64">ファイル内容の Base64 文字列です。</param>
     /// <param name="defaultAreaCode">候補に設定する既定エリアコードです。</param>
     /// <returns>解析結果です。</returns>
-    public static ParseResult Parse(string fileName, string contentBase64, int defaultAreaCode)
+    /// <param name="boundaries">座標判定用の境界データです。</param>
+    public static ParseResult Parse(string fileName, string contentBase64, int defaultAreaCode, AreaBoundaries? boundaries)
     {
         if (string.IsNullOrWhiteSpace(fileName))
         {
@@ -81,7 +82,7 @@ internal static partial class KmlSpotImportParser
             sourceLabel = Path.GetFileName(fileName).Trim();
         }
 
-        return ParseKml(kmlBytesResult.KmlBytes, defaultAreaCode, sourceLabel, kmlBytesResult.Warnings);
+        return ParseKml(kmlBytesResult.KmlBytes, defaultAreaCode, sourceLabel, kmlBytesResult.Warnings, boundaries);
     }
 
     private static ExtractedKml ExtractKmlFromKmz(byte[] fileBytes, List<string> warnings)
@@ -118,7 +119,7 @@ internal static partial class KmlSpotImportParser
         }
     }
 
-    private static ParseResult ParseKml(byte[] kmlBytes, int defaultAreaCode, string sourceLabel, List<string> warnings)
+    private static ParseResult ParseKml(byte[] kmlBytes, int defaultAreaCode, string sourceLabel, List<string> warnings, AreaBoundaries? boundaries)
     {
         XDocument document;
         try
@@ -199,14 +200,20 @@ internal static partial class KmlSpotImportParser
                 continue;
             }
 
+            var area = boundaries?.Resolve(SpotCoordinate.Round(latitude), SpotCoordinate.Round(longitude));
+            if (area is null)
+                candidateWarnings.Add(boundaries?.Available == true
+                    ? "座標から判定できません。既定エリアを確認して選択してください。"
+                    : "境界データ未配置のため既定エリアを使用します。確認して選択してください。");
+
             items.Add(new PreviewKmlImport.KmlImportSpotCandidate(
                 sourceIndex++,
                 name,
                 description,
                 SpotCoordinate.Round(latitude),
                 SpotCoordinate.Round(longitude),
-                defaultAreaCode,
-                IsSelectedByDefault: true,
+                area ?? defaultAreaCode,
+                IsSelectedByDefault: area.HasValue,
                 NearbySpots: [],
                 candidateWarnings.ToArray()));
         }

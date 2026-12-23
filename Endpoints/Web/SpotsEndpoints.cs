@@ -41,6 +41,10 @@ public static class SpotsEndpoints
         endpoints.MapKawaPost<ExportKmlSpotsUseCase>("/spots/export/kml")
             .WithName("ExportKmlSpots")
             .WithContractOpenApi<ExportKmlSpots.Request, ExportKmlSpots.Response>();
+        endpoints.MapKawaPost<ReassignSpotAreasUseCase>("/spots/reassign-areas")
+            .WithName("ReassignSpotAreas")
+            .WithContractOpenApi<ReassignSpotAreas.Request, ReassignSpotAreas.Response>()
+            .RequireAuthorization();
         endpoints.MapKawaPost<UpdateSpotUseCase>("/spots/update")
             .WithName("UpdateSpot")
             .WithContractOpenApi<UpdateSpot.Request, UpdateSpot.Response>()

@@ -125,6 +125,7 @@ builder.Services.Configure<OpenApiOptions>(
         options.AddSchemaTransformer<AppOpenApiXmlCommentsSchemaTransformer>();
     });
 
+builder.Services.AddSingleton(_ => AreaBoundaries.Load(Path.Combine(AppContext.BaseDirectory, "area-boundaries.json")));
 AddUseCases(builder.Services);
 
 var app = builder.Build();
@@ -221,6 +222,7 @@ static void AddUseCases(IServiceCollection services)
     services.AddScoped<IUseCase<SearchLocationCandidates.Request, SearchLocationCandidates.Response>, SearchLocationCandidatesUseCase>();
     services.AddScoped<IUseCase<ListSpots.Request, ListSpots.Response>, ListSpotsUseCase>();
     services.AddScoped<IUseCase<PreviewKmlImport.Request, PreviewKmlImport.Response>, PreviewKmlImportUseCase>();
+    services.AddScoped<IUseCase<ReassignSpotAreas.Request, ReassignSpotAreas.Response>, ReassignSpotAreasUseCase>();
     services.AddScoped<IUseCase<UpdateSpot.Request, UpdateSpot.Response>, UpdateSpotUseCase>();
     services.AddScoped<IUseCase<RegisterDiscordUser.Request, RegisterDiscordUser.Response>, RegisterDiscordUserUseCase>();
     services.AddScoped<IUseCase<UpdateVRChatDisplayName.Request, UpdateVRChatDisplayName.Response>, UpdateVRChatDisplayNameUseCase>();

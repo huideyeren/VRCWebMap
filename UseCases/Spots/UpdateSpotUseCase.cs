@@ -71,7 +71,8 @@ public sealed class UpdateSpotUseCase(
             SpotCoordinate.Round(request.Latitude),
             SpotCoordinate.Round(request.Longitude),
             request.AreaCode,
-            request.Description.Trim());
+            request.Description.Trim(),
+            existing.RegisteredAt);
 
         spots.Upsert(spot);
 

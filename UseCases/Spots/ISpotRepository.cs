@@ -14,6 +14,8 @@ public interface ISpotRepository
     /// <returns>スポット一覧です。</returns>
     Spot[] List();
 
+    bool TryUpdateArea(Spot expected, int areaCode);
+
     /// <summary>
     /// スポットに紐づく VRChat ワールド一覧を取得します。
     /// </summary>

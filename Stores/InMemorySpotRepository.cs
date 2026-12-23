@@ -17,6 +17,9 @@ public sealed class InMemorySpotRepository : ISpotRepository
     private readonly ConcurrentDictionary<Guid, Comment> comments = new();
 
     /// <inheritdoc />
+    public bool TryUpdateArea(Spot expected, int areaCode) =>
+        spots.TryUpdate(expected.Id, expected with { AreaCode = areaCode }, expected);
+
     public Spot[] List() => spots.Values.OrderBy(spot => spot.Name).ToArray();
 
     /// <inheritdoc />

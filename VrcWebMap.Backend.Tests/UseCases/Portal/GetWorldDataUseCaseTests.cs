@@ -11,6 +11,20 @@ namespace VrcWebMap.Backend.Tests.UseCases.Portal;
 public sealed class GetWorldDataUseCaseTests
 {
     [Fact]
+    public async Task NullIsland_ExportsUnderOcean()
+    {
+        var spot = new Spot(Guid.NewGuid(), "owner-user", "ヌル島", 0, 0, AreaCodes.Overseas.Ocean, "説明");
+        var repository = new FakeSpotRepository(spot);
+        repository.AddWorld(CreateWorld(spot.Id, "wrld_null_island", "ヌル島"));
+
+        var result = await UseCase(repository).ExecuteAsync(new GetWorldData.Request());
+
+        var category = Assert.Single(result.Value!.Categorys);
+        Assert.Equal("海洋", category.CategoryName);
+        Assert.Equal("wrld_null_island", Assert.Single(category.Worlds).ID);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_GroupsWorldsByJapaneseAreaCategoryName()
     {
         var tokyoSpot = new Spot(
